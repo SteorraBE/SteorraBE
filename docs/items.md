@@ -8,6 +8,8 @@ Use `context.server().giveItem(player, stack)` to grant items and refresh the cl
 
 The server validates slot and cursor changes together. A cancelled transaction or a change to the player's inventory during an event causes the server to reject the pending edits and refresh the client. World containers stay in world storage.
 
+Version 13 player saves include timed effects and back up format 12 files in `playerdata/before-timed-effects/`. See [travel and rollback](phase-3-travel.md) before upgrading.
+
 Version 12 player saves include a private 27-slot Ender chest alongside the shared inventory. Existing saves start with empty Ender storage. Before upgrading, Steorra backs up version 11 files in `playerdata/before-ender-chest/` and older files in `playerdata/before-shared-inventory/`. Earlier server builds cannot read version 12 saves.
 
 When loading a split save, the server uses the Creative slots for a saved Creative player and the Survival slots otherwise. It preserves the saved cursor, armor, crafting grids and hotbar selection. The legacy Creative and Survival accessors point to the same contents. Vanilla material indices in `ItemRegistry` are persisted, so keep existing entries in order.

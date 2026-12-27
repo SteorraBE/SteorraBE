@@ -32,6 +32,11 @@ public final class ActivePotion {
         return strongTicks > 0 ? strongTicks : normalTicks;
     }
 
+    public void snapshot(int[] durations) {
+        durations[family.ordinal()] = normalTicks;
+        if (stronger != null) durations[stronger.ordinal()] = strongTicks;
+    }
+
     public void tick() {
         if (normalTicks > 0) normalTicks--;
         if (strongTicks > 0) strongTicks--;

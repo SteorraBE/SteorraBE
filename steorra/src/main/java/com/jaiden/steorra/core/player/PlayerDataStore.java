@@ -25,7 +25,7 @@ import java.util.zip.CRC32;
 
 public final class PlayerDataStore implements AutoCloseable {
     private static final int MAGIC = 0x53545044;
-    public static final int VERSION = 12;
+    public static final int VERSION = 13;
     private static final int MAX_FILE_BYTES = 2 * 1024 * 1024;
 
     private final Path directory;
@@ -182,7 +182,7 @@ public final class PlayerDataStore implements AutoCloseable {
             if (version == VERSION) return;
             if (version < 1 || version > VERSION) throw new IOException("Unexpected player data version");
         }
-        Path backups = Files.createDirectories(directory.resolve(version == 11 ? "before-ender-chest" : "before-shared-inventory"));
+        Path backups = Files.createDirectories(directory.resolve(version == 12 ? "before-timed-effects" : version == 11 ? "before-ender-chest" : "before-shared-inventory"));
         Path backup = backups.resolve(source.getFileName());
         if (Files.exists(backup)) {
             if (Files.mismatch(source, backup) == -1) return;
@@ -247,6 +247,11 @@ public final class PlayerDataStore implements AutoCloseable {
                 }
                 payload.writeLong(data.experience().points());
                 for (var stack : data.enderChest()) BuildingStackCodec.write(payload, stack);
+                payload.writeByte(data.effects().size());
+                for (var entry : data.effects().entrySet()) {
+                    payload.writeUTF(entry.getKey());
+                    payload.writeInt(entry.getValue());
+                }
             }
             byte[] payload = payloadBytes.toByteArray();
             CRC32 checksum = new CRC32();
@@ -328,10 +333,16 @@ public final class PlayerDataStore implements AutoCloseable {
                 PlayerExperience experience = version >= 9
                         ? new PlayerExperience(data.readLong()) : PlayerExperience.EMPTY;
                 var enderChest = version >= 12 ? readStacks(data, PlayerData.ENDER_SIZE, true) : PlayerData.EMPTY_ENDER_CHEST;
+                var effects = new java.util.HashMap<String, Integer>();
+                int count = version >= 13 ? data.readUnsignedByte() : 0;
+                if (count > 64) throw new IOException("Too many timed effects");
+                for (int i = 0; i < count; i++) {
+                    if (effects.put(data.readUTF(), data.readInt()) != null) throw new IOException("Duplicate timed effect");
+                }
                 if (data.available() != 0) throw new IllegalStateException("Trailing data in player record");
                 return new PlayerData(uniqueId, username, xuid, worldId, worldName, x, y, z, pitch, yaw,
                         headYaw, onGround, gameMode, savedAt, new PlayerInventory(selection, contents, survivalSlots),
-                        health, hunger, experience, enderChest);
+                        health, hunger, experience, enderChest, effects);
             }
         } catch (EOFException exception) {
             throw new IllegalStateException("Truncated player data", exception);

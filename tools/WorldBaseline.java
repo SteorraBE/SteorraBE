@@ -9,11 +9,11 @@ import java.nio.file.*;
 import java.util.*;
 import java.util.concurrent.*;
 
-public final class WorldBaseline implements CommandSender, BedrockTransport {
-    private final Server server = new Server();
-    private final UUID id = UUID.fromString("11111111-1111-4111-8111-111111111111");
+public class WorldBaseline implements CommandSender, BedrockTransport {
+    final Server server = new Server();
+    final UUID id = UUID.fromString("11111111-1111-4111-8111-111111111111");
     private final Queue<Runnable> tasks = new ConcurrentLinkedQueue<>();
-    private BedrockSession session;
+    BedrockSession session;
     private volatile CompletableFuture<String> response;
     private boolean closed;
 
@@ -49,7 +49,7 @@ public final class WorldBaseline implements CommandSender, BedrockTransport {
         }
     }
 
-    private void connect() {
+    void connect() {
         var packet = Unpooled.buffer();
         try {
             BedrockBinary.writeUnsignedVarInt(packet, BedrockProtocol.REQUEST_NETWORK_SETTINGS_PACKET);
@@ -63,21 +63,21 @@ public final class WorldBaseline implements CommandSender, BedrockTransport {
         session.player = server.getPlayerManager().register(identity, remoteAddress(), server.getDefaultWorld());
         session.playerTracker = server.getBedrockPlayers();
         session.blockRuntimeIds = server.getBedrockBlockRuntimeRegistry();
-        session.attachWorld(server.getDefaultWorld());
+        session.attachWorld(session.player.world());
         session.player.markInitialized();
         session.enterPlay();
         session.movement.updatePlayerActorData(false, true);
         session.playerTracker.join(session, session.playerSnapshot());
     }
 
-    private void tick(Runnable task) throws Exception {
+    void tick(Runnable task) throws Exception {
         server.getScheduler().submitSyncTask(() -> {
             drain();
             task.run();
         }).get(20,TimeUnit.SECONDS);
     }
 
-    private void drain() {
+    void drain() {
         Runnable task;
         while ((task=tasks.poll()) != null) task.run();
     }

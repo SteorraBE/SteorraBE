@@ -1,6 +1,7 @@
 package com.jaiden.steorra.core.player;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 
@@ -23,7 +24,8 @@ public record PlayerData(
         int health,
         PlayerHunger hunger,
         PlayerExperience experience,
-        List<BuildingInventory.Stack> enderChest
+        List<BuildingInventory.Stack> enderChest,
+        Map<String, Integer> effects
 ) {
     public static final int ENDER_SIZE = 27;
     public static final List<BuildingInventory.Stack> EMPTY_ENDER_CHEST =
@@ -37,7 +39,18 @@ public record PlayerData(
                 gameMode, savedAtMillis, inventory, health, hunger, experience, EMPTY_ENDER_CHEST);
     }
 
+    public PlayerData(UUID uniqueId, String username, String xuid, UUID worldId, String worldName,
+                      float x, float y, float z, float pitch, float yaw, float headYaw, boolean onGround,
+                      int gameMode, long savedAtMillis, PlayerInventory inventory, int health,
+                      PlayerHunger hunger, PlayerExperience experience, List<BuildingInventory.Stack> enderChest) {
+        this(uniqueId, username, xuid, worldId, worldName, x, y, z, pitch, yaw, headYaw, onGround, gameMode,
+                savedAtMillis, inventory, health, hunger, experience, enderChest, Map.of());
+    }
+
     public PlayerData {
+        effects = Map.copyOf(effects);
+        if (effects.size() > 64 || effects.entrySet().stream().anyMatch(e -> e.getKey().length() > 64 || e.getValue() <= 0))
+            throw new IllegalArgumentException("Invalid timed effects");
         Objects.requireNonNull(uniqueId, "uniqueId");
         username = requireText(username, "username", 64);
         xuid = requireLength(Objects.requireNonNullElse(xuid, ""), "xuid", 64);

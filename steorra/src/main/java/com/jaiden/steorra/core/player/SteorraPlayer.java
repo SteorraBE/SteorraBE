@@ -1,6 +1,8 @@
 package com.jaiden.steorra.core.player;
 
 import com.jaiden.steorra.core.gameplay.block.MiningTool;
+import com.jaiden.steorra.core.gameplay.ActivePotion;
+import com.jaiden.steorra.core.gameplay.SplashPotion;
 
 import com.jaiden.steorra.core.gameplay.BlockAttachments;
 import com.jaiden.steorra.core.gameplay.Bucket;
@@ -74,10 +76,28 @@ public final class SteorraPlayer {
     public long entityRuntimeId() { return entityRuntimeId; }
     public World world() { return world; }
 
+    private static final SplashPotion[] POTIONS = SplashPotion.values();
+    private final int[] durations = new int[POTIONS.length];
+
+    public synchronized void captureEffects(java.util.Collection<ActivePotion> effects) {
+        java.util.Arrays.fill(durations, 0);
+        for (var effect : effects) effect.snapshot(durations);
+    }
+
+    public synchronized java.util.Map<String, Integer> timedEffects() {
+        if (!alive()) return java.util.Map.of();
+        var result = new java.util.HashMap<String, Integer>();
+        for (var potion : POTIONS) {
+            int ticks = durations[potion.ordinal()];
+            if (ticks > 0) result.put(potion.name(), ticks);
+        }
+        return java.util.Map.copyOf(result);
+    }
+
     synchronized PlayerData snapshotData() {
         return new PlayerData(uniqueId(), username(), xuid(), world.id(), world.name(),
                 x(), y(), z(), pitch(), yaw(), headYaw(), onGround(), savedGameMode(),
-                System.currentTimeMillis(), inventory(), health(), hunger(), experience(), enderChest());
+                System.currentTimeMillis(), inventory(), health(), hunger(), experience(), enderChest(), timedEffects());
     }
 
     synchronized void saveIfOpen(PlayerDataStore store) {
@@ -280,13 +300,15 @@ public final class SteorraPlayer {
 
     public synchronized void moveToWorld(World destination, BlockPosition landing, long tick) {
         ensureOpen();
-        if (!PlayerCollision.safeLanding(destination, landing)) {
-            moveToWorld(destination);
-            return;
-        }
+        if (!tryMoveToWorld(destination, landing, tick)) moveToWorld(destination);
+    }
+
+    public synchronized boolean tryMoveToWorld(World destination, BlockPosition landing, long tick) {
+        if (closed() || !alive() || !PlayerCollision.safeLanding(destination, landing)) return false;
         world = destination;
         updateInput(landing.x() + 0.5F, landing.y() + BedrockProtocol.PLAYER_POSITION_OFFSET,
                 landing.z() + 0.5F, pitch, yaw, headYaw, true, tick);
+        return true;
     }
 
     public synchronized void prepareJoinPosition() {
@@ -415,6 +437,9 @@ public final class SteorraPlayer {
     synchronized void restoreInventory(PlayerData data) {
         inventory = data.inventory();
         enderChest = data.enderChest();
+        for (var potion : POTIONS) {
+            durations[potion.ordinal()] = data.health() == 0 || potion.ticks == 0 ? 0 : data.effects().getOrDefault(potion.name(), 0);
+        }
     }
 
     public synchronized void setWorldGameMode(Integer mode) {

@@ -29,10 +29,12 @@ Implemented locally. See the [API 1.2 world guide](phase-2-world-api.md).
 
 ## 3. Make travel and persistence reliable
 
-- [ ] Prepare destination chunks and a safe landing before switching the player. Keep the source world usable on cancellation, timeout, unsafe spawn or failed loading. Route built-in commands, plugins and portals through consistent transfer checks.
-- [ ] Check same-dimension and cross-dimension transfers, reconnects, death, cancelled transfers and disconnects during travel. Validate position, health, armour, effects and the existing shared inventory. No duplicated items or stale actors.
-- [ ] Verify autosave, explicit save, shutdown and backup restore across server and plugin worlds. Include player data, containers, plugin metadata and world identity. Test interrupted writes on disposable copies.
-- [ ] Keep storage compatible where possible. If conversion is needed, document it and test restoring the complete pre-upgrade snapshot before shipping.
+Implemented and checked locally with simulated sessions. See [travel, verification and rollback](phase-3-travel.md) for the remaining physical-client checks.
+
+- [x] Prepare destination chunks and a safe landing before switching the player. Keep the source world usable on cancellation, timeout, unsafe spawn or failed loading. Route built-in commands, plugins and portals through consistent transfer checks.
+- [x] Check same-dimension and cross-dimension transfers, reconnects, death, cancelled transfers and disconnects during travel. Validate position, health, armour, effects and the existing shared inventory. No duplicated items or stale actors.
+- [x] Verify autosave, explicit save, shutdown and backup restore across server and plugin worlds. Include player data, containers, plugin metadata and world identity. Test interrupted writes on disposable copies.
+- [x] Keep storage compatible where possible. If conversion is needed, document it and test restoring the complete pre-upgrade snapshot before shipping.
 
 **Done when** a player can travel, reconnect and restart repeatedly with the expected inventory and world state. A restored backup passes the same checks.
 
