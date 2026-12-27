@@ -13,6 +13,7 @@ import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.zip.CRC32;
 
 final class RegionFileStore {
@@ -58,25 +59,36 @@ final class RegionFileStore {
         }
     }
 
-    void write(int x, int z, byte[] chunk) throws IOException {
-        if (chunk.length == 0 || chunk.length > ChunkCodec.MAX_FILE_BYTES) {
-            throw new ChunkStorageException("Invalid region chunk length");
+    record ChunkWrite(int x, int z, byte[] bytes) {}
+
+    void writeBatch(Region region, List<ChunkWrite> chunks) throws IOException {
+        if (chunks.isEmpty()) return;
+        for (ChunkWrite chunk : chunks) {
+            if (!region.equals(Region.of(chunk.x, chunk.z))) {
+                throw new ChunkStorageException("Chunk outside target region");
+            }
+            if (chunk.bytes.length == 0 || chunk.bytes.length > ChunkCodec.MAX_FILE_BYTES) {
+                throw new ChunkStorageException("Invalid region chunk length");
+            }
         }
-        Region region = Region.of(x, z);
         synchronized (lock(region)) {
             Index index = loadIndex(region);
             if (index == null) index = new Index();
             Files.createDirectories(directory);
-            int slot = slot(x, z);
+            long offset = Math.max(index.end, HEADER_BYTES);
             try (FileChannel channel = FileChannel.open(path(region), StandardOpenOption.CREATE, StandardOpenOption.WRITE)) {
                 channel.truncate(index.end);
                 channel.position(index.end);
                 if (index.end == 0) writeHeader(channel, region);
-                writeRecordHeader(channel, slot, chunk.length);
-                long offset = channel.position();
-                writeFully(channel, ByteBuffer.wrap(chunk));
+                for (ChunkWrite chunk : chunks) {
+                    writeRecordHeader(channel, slot(chunk.x, chunk.z), chunk.bytes.length);
+                    writeFully(channel, ByteBuffer.wrap(chunk.bytes));
+                }
                 channel.force(true);
-                index.record(slot, offset, chunk.length);
+            }
+            for (ChunkWrite chunk : chunks) {
+                index.record(slot(chunk.x, chunk.z), offset + RECORD_BYTES, chunk.bytes.length);
+                offset = index.end;
             }
             putIndex(region, index);
             if (index.end >= COMPACT_AT_BYTES && index.end - HEADER_BYTES > 2 * index.liveBytes) {
@@ -197,7 +209,7 @@ final class RegionFileStore {
         }
     }
 
-    private record Region(int x, int z) {
+    record Region(int x, int z) {
         static Region of(int chunkX, int chunkZ) {
             return new Region(Math.floorDiv(chunkX, REGION_WIDTH), Math.floorDiv(chunkZ, REGION_WIDTH));
         }

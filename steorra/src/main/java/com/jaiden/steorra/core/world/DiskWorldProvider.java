@@ -9,6 +9,10 @@ import com.jaiden.steorra.api.world.provider.WorldProvider;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
@@ -22,6 +26,8 @@ import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.IntUnaryOperator;
 
 public final class DiskWorldProvider implements WorldProvider {
+    private static final int MAX_BATCH_SIZE = 16;
+    private final Map<RegionFileStore.Region, WriteBatch> queued = new HashMap<>();
     private final Path chunksDirectory;
     private final RegionFileStore regions;
     private final IntUnaryOperator legacyStateIds;
@@ -82,16 +88,19 @@ public final class DiskWorldProvider implements WorldProvider {
         ensureOpen();
         ChunkSnapshot snapshot = ChunkSnapshot.capture(Objects.requireNonNull(chunk, "chunk"));
         long key = ChunkPos.key(snapshot.x(), snapshot.z());
-        CompletableFuture<Void> future;
+        var region = RegionFileStore.Region.of(snapshot.x(), snapshot.z());
         synchronized (submissionLock) {
             ensureOpen();
-            future = CompletableFuture.runAsync(() -> writeSnapshot(snapshot), writer);
-            pendingWrites.put(key, future);
+            WriteBatch batch = queued.get(region);
+            if (batch == null) {
+                batch = new WriteBatch(region);
+                queued.put(region, batch);
+                writer.execute(batch);
+            }
+            batch.snapshots.put(key, snapshot);
+            pendingWrites.put(key, batch.done);
+            if (batch.snapshots.size() >= MAX_BATCH_SIZE) queued.remove(region);
         }
-        future.whenComplete((ignored, failure) -> {
-            pendingWrites.remove(key, future);
-            if (failure != null) writeFailure.compareAndSet(null, unwrap(failure));
-        });
     }
 
     @Override
@@ -111,6 +120,8 @@ public final class DiskWorldProvider implements WorldProvider {
         ensureOpen();
         CompletableFuture<Void> barrier;
         synchronized (submissionLock) {
+            ensureOpen();
+            queued.clear();
             barrier = CompletableFuture.runAsync(() -> {}, writer);
         }
         await(barrier);
@@ -119,15 +130,15 @@ public final class DiskWorldProvider implements WorldProvider {
 
     @Override
     public void close() {
-        if (closed) return;
-        RuntimeException flushFailure = null;
-        try {
-            flush();
-        } catch (RuntimeException exception) {
-            flushFailure = exception;
+        CompletableFuture<Void> barrier;
+        synchronized (submissionLock) {
+            if (closed) return;
+            closed = true;
+            queued.clear();
+            barrier = CompletableFuture.runAsync(() -> {}, writer);
+            writer.shutdown();
         }
-        closed = true;
-        writer.shutdown();
+        await(barrier);
         try {
             if (!writer.awaitTermination(10, TimeUnit.SECONDS)) {
                 writer.shutdownNow();
@@ -140,7 +151,6 @@ public final class DiskWorldProvider implements WorldProvider {
             Thread.currentThread().interrupt();
             throw new ChunkStorageException("Interrupted while stopping chunk writer", exception);
         }
-        if (flushFailure != null) throw flushFailure;
         checkWriteFailure();
     }
 
@@ -148,12 +158,36 @@ public final class DiskWorldProvider implements WorldProvider {
         return chunksDirectory.resolve("c." + chunkX + "." + chunkZ + ".stc");
     }
 
-    private void writeSnapshot(ChunkSnapshot snapshot) {
-        try {
-            regions.write(snapshot.x(), snapshot.z(), ChunkCodec.encode(snapshot, blockStates));
-        } catch (IOException exception) {
-            throw new CompletionException(new ChunkStorageException(
-                    "Failed to write chunk " + snapshot.x() + ',' + snapshot.z(), exception));
+    private final class WriteBatch implements Runnable {
+        private final RegionFileStore.Region region;
+        private final Map<Long, ChunkSnapshot> snapshots = new LinkedHashMap<>();
+        private final CompletableFuture<Void> done = new CompletableFuture<>();
+
+        private WriteBatch(RegionFileStore.Region region) {
+            this.region = region;
+        }
+
+        @Override
+        public void run() {
+            synchronized (submissionLock) {
+                queued.remove(region, this);
+            }
+            try {
+                var chunks = new ArrayList<RegionFileStore.ChunkWrite>(snapshots.size());
+                for (ChunkSnapshot snapshot : snapshots.values()) {
+                    chunks.add(new RegionFileStore.ChunkWrite(snapshot.x(), snapshot.z(),
+                            ChunkCodec.encode(snapshot, blockStates)));
+                }
+                regions.writeBatch(region, chunks);
+                done.complete(null);
+            } catch (Throwable failure) {
+                var error = new ChunkStorageException("Failed to save region " + region.x() + ',' + region.z(), failure);
+                writeFailure.compareAndSet(null, error);
+                done.completeExceptionally(error);
+                if (failure instanceof Error fatal) throw fatal;
+            } finally {
+                for (long key : snapshots.keySet()) pendingWrites.remove(key, done);
+            }
         }
     }
 
