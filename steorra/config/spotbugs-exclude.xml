@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<FindBugsFilter>
+    <Match>
+        <Class name="com.jaiden.steorra.api.command.CommandNode"/>
+        <Bug pattern="CT_CONSTRUCTOR_THROW,EI_EXPOSE_REP"/>
+    </Match>
+    <Match>
+        <Class name="com.jaiden.steorra.api.plugin.PluginManager$LoadedPlugin"/>
+        <Bug pattern="EI_EXPOSE_REP,EI_EXPOSE_REP2"/>
+    </Match>
+    <Match>
+        <Class name="com.jaiden.steorra.api.world.BlockBreakProgress"/>
+        <Bug pattern="EI_EXPOSE_REP,EI_EXPOSE_REP2"/>
+    </Match>
+    <Match>
+        <Class name="com.jaiden.steorra.api.world.BlockChange"/>
+        <Bug pattern="EI_EXPOSE_REP,EI_EXPOSE_REP2"/>
+    </Match>
+    <Match>
+        <Class name="com.jaiden.steorra.api.world.WorldManager"/>
+        <Bug pattern="EI_EXPOSE_REP,EI_EXPOSE_REP2"/>
+    </Match>
+    <Match>
+        <Class name="com.jaiden.steorra.api.world.chunk.SubChunk"/>
+        <Bug pattern="EI_EXPOSE_REP"/>
+    </Match>
+    <Match>
+        <Class name="com.jaiden.steorra.core.Server"/>
+        <Bug pattern="EI_EXPOSE_REP"/>
+    </Match>
+    <Match>
+        <Class name="com.jaiden.steorra.core.player.SteorraPlayer"/>
+        <Bug pattern="EI_EXPOSE_REP"/>
+    </Match>
+</FindBugsFilter>

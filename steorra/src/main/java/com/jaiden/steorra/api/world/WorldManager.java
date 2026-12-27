@@ -1,0 +1,88 @@
+package com.jaiden.steorra.api.world;
+
+import java.util.Collection;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.UUID;
+
+public final class WorldManager implements AutoCloseable {
+    private final Map<String, World> byName = new LinkedHashMap<>();
+    private final Map<UUID, World> byId = new LinkedHashMap<>();
+    private World defaultWorld;
+
+    public synchronized void register(World world) {
+        Objects.requireNonNull(world, "world");
+        if (byName.containsKey(world.name())) throw new IllegalArgumentException("World name already registered: " + world.name());
+        if (byId.containsKey(world.id())) throw new IllegalArgumentException("World UUID already registered: " + world.id());
+        byName.put(world.name(), world);
+        byId.put(world.id(), world);
+        if (defaultWorld == null) defaultWorld = world;
+    }
+
+    public synchronized Optional<World> find(String name) {
+        return Optional.ofNullable(byName.get(Objects.requireNonNull(name, "name")));
+    }
+
+    public synchronized Optional<World> find(UUID id) {
+        return Optional.ofNullable(byId.get(Objects.requireNonNull(id, "id")));
+    }
+
+    public synchronized World world(String name) {
+        return find(name).orElseThrow(() -> new IllegalArgumentException("Unknown world " + name));
+    }
+
+    public synchronized Collection<World> worlds() {
+        return List.copyOf(byName.values());
+    }
+
+    public synchronized World defaultWorld() {
+        if (defaultWorld == null) throw new IllegalStateException("No default world is registered");
+        return defaultWorld;
+    }
+
+    public synchronized void setDefaultWorld(World world) {
+        Objects.requireNonNull(world, "world");
+        if (byId.get(world.id()) != world) throw new IllegalArgumentException("World is not registered: " + world.name());
+        defaultWorld = world;
+    }
+
+    public synchronized boolean unload(String name, boolean save) {
+        World world = byName.get(Objects.requireNonNull(name, "name"));
+        if (world == null) return false;
+        if (world == defaultWorld && byName.size() > 1) {
+            throw new IllegalStateException("Cannot unload the default world while other worlds remain loaded");
+        }
+        world.close(save);
+        byName.remove(name);
+        byId.remove(world.id());
+        if (world == defaultWorld) defaultWorld = null;
+        return true;
+    }
+
+    public synchronized void saveAll() {
+        for (World world : byName.values()) world.saveAll();
+    }
+
+    public synchronized int saveDirtyChunks() {
+        int saved = 0;
+        for (World world : byName.values()) saved += world.saveDirtyChunks();
+        return saved;
+    }
+
+    public synchronized int unloadInactiveChunks(long nowNanos, long idleNanos) {
+        int unloaded = 0;
+        for (World world : byName.values()) unloaded += world.unloadInactiveChunks(nowNanos, idleNanos);
+        return unloaded;
+    }
+
+    @Override
+    public synchronized void close() {
+        for (World world : List.copyOf(byName.values())) world.close();
+        byName.clear();
+        byId.clear();
+        defaultWorld = null;
+    }
+}

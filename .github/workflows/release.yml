@@ -1,0 +1,342 @@
+name: Steorra Release
+
+on:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: write
+  packages: write
+
+concurrency:
+  group: steorra-release
+  cancel-in-progress: false
+
+defaults:
+  run:
+    working-directory: steorra
+
+jobs:
+  release:
+    name: Build and Release Steorra
+    runs-on: ubuntu-latest
+
+    if: "!contains(github.event.head_commit.message, '[skip release]')"
+
+    steps:
+
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          submodules: recursive
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+          server-id: steorra-github
+
+      - name: Configure Git
+        working-directory: .
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+      - name: Verify Maven project
+        run: |
+          echo "Working directory:"
+          pwd
+
+          echo
+          echo "Files:"
+          ls -lah
+
+          echo
+          echo "pom.xml:"
+          ls -lah pom.xml
+
+      - name: Determine release version
+        id: version
+        shell: bash
+        run: |
+          CURRENT_VERSION=$(sed -n \
+            's:.*<version>\(.*\)</version>.*:\1:p' \
+            pom.xml | head -n 1)
+
+          if [[ -z "$CURRENT_VERSION" ]]; then
+            echo "ERROR: Could not find project version in pom.xml"
+            exit 1
+          fi
+
+          echo "Current Maven version: $CURRENT_VERSION"
+
+          if [[ "$CURRENT_VERSION" == "1.0-SNAPSHOT" ]]; then
+
+            NEW_VERSION="0.0.1"
+
+          elif [[ "$CURRENT_VERSION" =~ ^([0-9]+)\.([0-9]+)\.([0-9]+)-SNAPSHOT$ ]]; then
+
+            MAJOR="${BASH_REMATCH[1]}"
+            MINOR="${BASH_REMATCH[2]}"
+            PATCH="${BASH_REMATCH[3]}"
+
+            NEW_VERSION="${MAJOR}.${MINOR}.$((PATCH + 1))"
+
+          elif [[ "$CURRENT_VERSION" =~ ^([0-9]+)\.([0-9]+)\.([0-9]+)$ ]]; then
+
+            MAJOR="${BASH_REMATCH[1]}"
+            MINOR="${BASH_REMATCH[2]}"
+            PATCH="${BASH_REMATCH[3]}"
+
+            NEW_VERSION="${MAJOR}.${MINOR}.$((PATCH + 1))"
+
+          else
+
+            echo "ERROR: Unsupported Maven version:"
+            echo "$CURRENT_VERSION"
+
+            exit 1
+
+          fi
+
+          echo "Release version: $NEW_VERSION"
+
+          echo "current=$CURRENT_VERSION" >> "$GITHUB_OUTPUT"
+          echo "version=$NEW_VERSION" >> "$GITHUB_OUTPUT"
+
+      - name: Check release tag
+        working-directory: .
+        run: |
+          TAG="v${{ steps.version.outputs.version }}"
+
+          if git rev-parse "$TAG" >/dev/null 2>&1; then
+            echo "ERROR: Release tag $TAG already exists."
+            exit 1
+          fi
+
+          echo "Tag $TAG is available."
+
+      - name: Update pom.xml
+        run: |
+          NEW_VERSION="${{ steps.version.outputs.version }}"
+
+          sed -i \
+            "0,/<version>.*<\/version>/s//<version>${NEW_VERSION}<\/version>/" \
+            pom.xml
+
+          CURRENT_VERSION="${{ steps.version.outputs.current }}"
+          sed -i "s/steorra-${CURRENT_VERSION}\.jar/steorra-${NEW_VERSION}.jar/g" start.bat
+
+          echo "Updated Maven version:"
+          grep -m 1 "<version>" pom.xml
+          for plugin in ../plugin-starter/pom.xml ../docs/plugins.md; do
+            sed -i "/<artifactId>steorra<\/artifactId>/{n;s|<version>.*</version>|<version>${NEW_VERSION}</version>|;}" "$plugin"
+          done
+
+      - name: Verify version
+        run: |
+          VERSION=$(sed -n \
+            's:.*<version>\(.*\)</version>.*:\1:p' \
+            pom.xml | head -n 1)
+
+          EXPECTED="${{ steps.version.outputs.version }}"
+
+          echo "Expected: $EXPECTED"
+          echo "Actual:   $VERSION"
+
+          if [[ "$VERSION" != "$EXPECTED" ]]; then
+            echo "ERROR: Version mismatch."
+            exit 1
+          fi
+
+      - name: Build Steorra
+        run: |
+          sh ../mvnw --batch-mode clean package
+
+      - name: Get artifact information
+        id: artifact
+        run: |
+          ARTIFACT_ID=$(sed -n \
+            's:.*<artifactId>\(.*\)</artifactId>.*:\1:p' \
+            pom.xml | head -n 1)
+
+          VERSION="${{ steps.version.outputs.version }}"
+
+          echo "Artifact ID: $ARTIFACT_ID"
+          echo "Version: $VERSION"
+
+          echo "artifact_id=$ARTIFACT_ID" >> "$GITHUB_OUTPUT"
+
+      - name: Prepare release artifacts
+        run: |
+          VERSION="${{ steps.version.outputs.version }}"
+          ARTIFACT_ID="${{ steps.artifact.outputs.artifact_id }}"
+
+          mkdir -p release
+
+          echo "Target directory:"
+          ls -lah target/
+
+          MAIN_JAR="target/${ARTIFACT_ID}-${VERSION}.jar"
+
+          if [[ ! -f "$MAIN_JAR" ]]; then
+            echo "ERROR: Main JAR not found:"
+            echo "$MAIN_JAR"
+
+            echo
+            echo "Available JAR files:"
+            find target -maxdepth 1 -type f -name "*.jar" -print
+
+            exit 1
+          fi
+
+          cp \
+            "$MAIN_JAR" \
+            "release/steorra-${VERSION}.jar"
+
+          SOURCES_JAR="target/${ARTIFACT_ID}-${VERSION}-sources.jar"
+
+          if [[ -f "$SOURCES_JAR" ]]; then
+            cp \
+              "$SOURCES_JAR" \
+              "release/steorra-${VERSION}-sources.jar"
+          fi
+
+          JAVADOC_JAR="target/${ARTIFACT_ID}-${VERSION}-javadoc.jar"
+
+          if [[ -f "$JAVADOC_JAR" ]]; then
+            cp \
+              "$JAVADOC_JAR" \
+              "release/steorra-${VERSION}-javadoc.jar"
+          fi
+
+          echo
+          echo "Release files:"
+          ls -lah release/
+
+      - name: Generate changelog
+        working-directory: .
+        run: |
+          VERSION="${{ steps.version.outputs.version }}"
+
+          PREVIOUS_TAG=$(git tag --sort=-version:refname | head -n 1 || true)
+
+          echo "Previous release: ${PREVIOUS_TAG:-none}"
+
+          {
+            echo "# Steorra v${VERSION}"
+            echo
+            echo "## Changes"
+            echo
+
+            if [[ -n "$PREVIOUS_TAG" ]]; then
+
+              git log \
+                "${PREVIOUS_TAG}..HEAD" \
+                --pretty=format:"- %s (%h)"
+
+            else
+
+              git log \
+                --pretty=format:"- %s (%h)"
+
+            fi
+
+            echo
+            echo
+            echo "## Downloads"
+            echo
+            echo "- \`steorra-${VERSION}.jar\`"
+
+            if [[ -f "steorra/release/steorra-${VERSION}-sources.jar" ]]; then
+              echo "- \`steorra-${VERSION}-sources.jar\`"
+            fi
+
+            if [[ -f "steorra/release/steorra-${VERSION}-javadoc.jar" ]]; then
+              echo "- \`steorra-${VERSION}-javadoc.jar\`"
+            fi
+
+          } > steorra/release/CHANGELOG.md
+
+          echo
+          echo "Generated CHANGELOG:"
+          echo "==================="
+          cat steorra/release/CHANGELOG.md
+
+      - name: Commit release version
+        working-directory: .
+        run: |
+          VERSION="${{ steps.version.outputs.version }}"
+
+          git add steorra/pom.xml steorra/start.bat plugin-starter/pom.xml docs/plugins.md
+
+          if git diff --cached --quiet; then
+
+            echo "No pom.xml changes detected."
+
+          else
+
+            git commit \
+              -m "chore: release v${VERSION} [skip release]"
+
+          fi
+
+      - name: Create release tag
+        working-directory: .
+        run: |
+          VERSION="${{ steps.version.outputs.version }}"
+
+          git tag \
+            -a "v${VERSION}" \
+            -m "Steorra v${VERSION}"
+
+      - name: Push version commit
+        working-directory: .
+        run: |
+          git push origin HEAD:main
+
+      - name: Push release tag
+        working-directory: .
+        run: |
+          VERSION="${{ steps.version.outputs.version }}"
+
+          git push origin "v${VERSION}"
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: "v${{ steps.version.outputs.version }}"
+          name: "Steorra v${{ steps.version.outputs.version }}"
+
+          body_path: steorra/release/CHANGELOG.md
+
+          draft: false
+          prerelease: false
+          generate_release_notes: false
+
+          files: |
+            steorra/release/*.jar
+            steorra/release/CHANGELOG.md
+
+      - name: Publish shaded server to GitHub Packages
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          cat > target/consumer.pom <<EOF
+          <project xmlns="http://maven.apache.org/POM/4.0.0">
+            <modelVersion>4.0.0</modelVersion>
+            <groupId>com.jaiden.steorra</groupId>
+            <artifactId>steorra</artifactId>
+            <version>${VERSION}</version>
+          </project>
+          EOF
+          OWNER="${GITHUB_REPOSITORY_OWNER,,}"
+          sh ../mvnw -B org.apache.maven.plugins:maven-deploy-plugin:3.1.4:deploy-file \
+            -DrepositoryId=steorra-github \
+            -Durl="https://maven.pkg.github.com/$OWNER/${GITHUB_REPOSITORY#*/}" \
+            -Dfile="release/steorra-${VERSION}.jar" -DpomFile=target/consumer.pom

@@ -1,0 +1,69 @@
+debugMode: false
+timings-viewer-url: "http://127.0.0.1:8136/timings/"
+view-distance: 4
+raknet-port: 19132
+network:
+  max-players: 100
+  whitelist-enabled: false
+  whitelist: []
+  login-queue-size: 32
+  queue-timeout-seconds: 15
+  packets-per-second: 300
+  datagrams-per-ip-second: 2000
+  connections-per-ip-minute: 30
+  protocol: 2259
+nethernet:
+  enabled: true
+  webrtc-port: 19133
+  advertised-address: ""
+combat:
+  reach: 3.25
+  max-hit-delay-ms: 250
+  melee-damage-scale: 1.0
+  arrow-damage-scale: 1.0
+  swing-ms: 350
+  hurt-ms: 500
+  arrow-hurt-ms: 500
+  horizontal: 0.30
+  ground-lift: 0.28
+  air-lift: 0.12
+  sprint-bonus: 0.15
+  knockback-per-level: 0.12
+  arrow-push: 0.25
+  critical-multiplier: 1.5
+world:
+  additional-worlds: []
+  nether: false
+  end: false
+  border-radius: 0
+  pregenerate-radius: 0
+  daylight-cycle: true
+  weather-cycle: true
+  weather: clear
+  fire-tick: true
+  fall-damage: true
+  natural-regeneration: true
+  game-mode: creative
+  pvp: true
+  keep-inventory: true
+  passive-mob-spawning: true
+  hostile-mob-spawning: true
+  name: world
+  seed: 0
+  generator: flat
+  persistent: true
+  autosave-interval-seconds: 60
+  chunk-unload-delay-seconds: 30
+  surface-y: 63
+  spawn:
+    x: 0
+    y: 65
+    z: 0
+
+administration:
+  backup-minutes: 60
+  backup-keep: 5
+  log-size-mib: 16
+  log-archives: 5
+  watchdog-seconds: 60
+  migrate-players: false
