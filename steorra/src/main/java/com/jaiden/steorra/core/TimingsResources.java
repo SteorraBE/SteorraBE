@@ -98,6 +98,13 @@ final class TimingsResources {
         return elapsed + (pausedReport == null ? now : last.time) - start.time;
     }
 
+    String summary(Sample current) {
+        if (pausedReport != null) current = last;
+        double average = cores(addDelta(cpu, start.cpu, current.cpu), duration(current.time));
+        return "Average CPU " + percent(average) + "  |  Java heap " + memory(current.heap)
+                + " of " + memory(JVM.maxMemory());
+    }
+
     String report(Sample current) {
         if (pausedReport != null) return pausedReport;
         sample(current);

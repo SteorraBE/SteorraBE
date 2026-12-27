@@ -15,6 +15,8 @@
     <description>Custom modular Bedrock server software</description>
 
     <properties>
+        <steorra.sourceVersion>${project.version}</steorra.sourceVersion>
+        <steorra.directory>${project.basedir}</steorra.directory>
         <steorra.build>local</steorra.build>
         <steorra.commit>local</steorra.commit>
         <steorra.network>local</steorra.network>
@@ -54,6 +56,7 @@
     </dependencyManagement>
 
     <build>
+        <finalName>steorra-${steorra.outputVersion}</finalName>
         <plugins>
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
@@ -66,6 +69,7 @@
                 <version>3.11.0</version>
                 <configuration>
                     <release>21</release>
+                    <parameters>true</parameters>
                     <compilerArgs>
                         <arg>-Xlint:all</arg>
                         <arg>-Werror</arg>
@@ -101,7 +105,8 @@
                             <mainClass>com.jaiden.steorra.Main</mainClass>
                         </manifest>
                         <manifestEntries>
-                            <Steorra-Build>${steorra.build}</Steorra-Build>
+                            <Implementation-Version>${steorra.outputVersion}</Implementation-Version>
+                            <Steorra-Build>${steorra.outputBuild}</Steorra-Build>
                             <Steorra-Commit>${steorra.commit}</Steorra-Commit>
                             <Steorra-Network>${steorra.network}</Steorra-Network>
                             <Steorra-Channel>${steorra.channel}</Steorra-Channel>
@@ -160,12 +165,32 @@
                 <version>3.5.0</version>
                 <executions>
                     <execution>
+                        <id>number-server-build</id>
+                        <phase>prepare-package</phase>
+                        <goals><goal>java</goal></goals>
+                        <configuration>
+                            <mainClass>com.jaiden.steorra.build.NumberBuild</mainClass>
+                        </configuration>
+                    </execution>
+                    <execution>
                         <id>compile-bedrock-palette</id>
                         <phase>process-classes</phase>
                         <goals><goal>java</goal></goals>
                         <configuration>
                             <mainClass>com.jaiden.steorra.core.network.bedrock.registry.CompiledPalette</mainClass>
                             <arguments><argument>${project.build.outputDirectory}</argument></arguments>
+                        </configuration>
+                    </execution>
+                    <execution>
+                        <id>record-server-build</id>
+                        <phase>package</phase>
+                        <goals><goal>java</goal></goals>
+                        <configuration>
+                            <mainClass>com.jaiden.steorra.build.NumberBuild$Completed</mainClass>
+                            <arguments>
+                                <argument>${project.build.directory}</argument>
+                                <argument>${steorra.outputVersion}</argument>
+                            </arguments>
                         </configuration>
                     </execution>
                 </executions>

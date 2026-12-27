@@ -42,7 +42,16 @@ public class SteorraLauncher {
             var match = Pattern.compile("<artifactId>steorra</artifactId>\\s*<version>([^<]+)</version>")
                     .matcher(Files.readString(pom));
             if (!match.find()) throw new IOException("Cannot determine the Maven server version.");
-            String name = "steorra-" + match.group(1) + ".jar";
+            String version = match.group(1);
+            Path marker = Path.of("target", "steorra-version.txt");
+            if (version.endsWith("-dev.0") && Files.isRegularFile(marker)) {
+                String built = Files.readString(marker).strip();
+                String prefix = version.substring(0, version.length() - 1);
+                if (!built.matches(Pattern.quote(prefix) + "[1-9][0-9]*"))
+                    throw new IOException("Build does not match " + version + ". Run Maven package again.");
+                version = built;
+            }
+            String name = "steorra-" + version + ".jar";
             if (!NAME.matcher(name).matches()) throw new IOException("Invalid server version in pom.xml");
             Path exact = Path.of("target", name);
             if (Files.isRegularFile(exact) || Files.isRegularFile(staged(exact))) return exact;
@@ -66,8 +75,9 @@ public class SteorraLauncher {
     }
 
     private static void replace(Path source, Path destination) throws IOException {
-        Files.createDirectories(destination.getParent());
-        Path tmp = Files.createTempFile(destination.getParent(), "steorra-", ".tmp");
+        Path parent = destination.toAbsolutePath().getParent();
+        Files.createDirectories(parent);
+        Path tmp = Files.createTempFile(parent, "steorra-", ".tmp");
         try {
             Files.copy(source, tmp, REPLACE_EXISTING);
             Files.move(tmp, destination, ATOMIC_MOVE, REPLACE_EXISTING);
@@ -124,9 +134,12 @@ public class SteorraLauncher {
     private static int run(Path source, Path runtime, Ready onReady) throws Exception {
         Files.copy(source, runtime, REPLACE_EXISTING);
         verify(runtime);
-        System.out.println("[Launcher] Starting " + source);
+        boolean terminal = System.console() != null && (System.getenv("WT_SESSION") != null
+                || System.getenv("ANSICON") != null || System.getenv("TERM") != null
+                || !System.getProperty("os.name").startsWith("Windows"));
         Process child = new ProcessBuilder(Path.of(System.getProperty("java.home"), "bin", "java").toString(),
-                "-jar", runtime.toString()).redirectInput(ProcessBuilder.Redirect.INHERIT).redirectErrorStream(true).start();
+                "-Dsteorra.launcher=true", "-Dsteorra.terminal=" + terminal, "-jar", runtime.toString())
+                .redirectInput(ProcessBuilder.Redirect.INHERIT).redirectErrorStream(true).start();
         var watchdog = Thread.startVirtualThread(() -> {
             try {
                 Thread.sleep(TimeUnit.SECONDS.toMillis(TIMEOUT));
@@ -141,13 +154,12 @@ public class SteorraLauncher {
         try (var out = child.inputReader()) {
             String line;
             while ((line = out.readLine()) != null) {
-                System.out.println(line);
                 if (!ready && line.equals("[INFO] Steorra Server started!")) {
                     watchdog.interrupt();
                     watchdog.join();
                     ready = true;
                     onReady.install();
-                }
+                } else System.out.println(line);
             }
             int code = child.waitFor();
             if (!ready) throw new IOException("Server exited before ready (exit " + code + ").");

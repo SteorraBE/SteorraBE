@@ -15,7 +15,7 @@ public class TimingsCommand extends CommandNode {
 
     @Override
     public String getUsage() {
-        return "/timings <on|off|reset|report|paste>";
+        return "/timings <on|off|report|full|paste|reset|help>";
     }
 
     @Override
@@ -23,18 +23,20 @@ public class TimingsCommand extends CommandNode {
         CommandSender sender = context.getSender();
         String[] args = context.getArgs();
 
-        if (args.length == 0) {
-            sender.sendMessage("§eTimings profiler is currently " +
-                    (TimingsProfiler.isEnabled() ? "§arunning" : "§cpaused") +
-                    " §e(" + TimingsProfiler.getTickSamples() + " tick samples collected).");
-            sender.sendMessage("§7Usage: " + getUsage());
-            return;
-        }
-
-        switch (args[0].toLowerCase()) {
+        String action = args.length == 0 ? "help" : args[0].toLowerCase(java.util.Locale.ROOT);
+        switch (action) {
+            case "help", "status" -> {
+                sender.sendMessage("§bSteorra timings  §7|  " + (TimingsProfiler.isEnabled() ? "§aRecording" : "§ePaused")
+                        + " §7(" + TimingsProfiler.getTickSamples() + " ticks)");
+                sender.sendMessage("§f/timings report §7  Check how the server is running now.");
+                sender.sendMessage("§f/timings on §7  Start fresh. Previous results are cleared.");
+                sender.sendMessage("§7Play for a minute, then use §f/timings off §7to keep the results.");
+                sender.sendMessage("§f/timings paste §7  Upload to mclo.gs for a shareable chart.");
+                sender.sendMessage("§f/timings full §7  Show all details locally. §f/timings reset §7clears them.");
+            }
             case "on", "start" -> {
                 TimingsProfiler.startSampling();
-                sender.sendMessage("§aStarted a new timings sampling window.");
+                sender.sendMessage("§aRecording from scratch. Play for a minute, then run §f/timings off§a.");
             }
             case "off", "stop", "pause" -> {
                 TimingsProfiler.setEnabled(false);
@@ -44,13 +46,18 @@ public class TimingsCommand extends CommandNode {
                 TimingsProfiler.reset();
                 sender.sendMessage("§eCleared all collected timings data.");
             }
-            case "report", "view" -> sender.sendMessage(TimingsProfiler.buildReport());
+            case "report", "view" -> sender.sendMessage(TimingsProfiler.buildOverview());
+            case "full", "details" -> sender.sendMessage(TimingsProfiler.buildReport());
             case "paste", "upload" -> uploadReport(sender);
             default -> sender.sendMessage("§cUnknown subcommand. Usage: " + getUsage());
         }
     }
 
     private void uploadReport(CommandSender sender) {
+        if (TimingsProfiler.getTickSamples() == 0) {
+            sender.sendMessage("§eNo ticks recorded. Run §f/timings on §eand play for a minute first.");
+            return;
+        }
         sender.sendMessage("§7Uploading timings report to mclo.gs...");
         String viewer = Server.getInstance().getTimingsViewerUrl();
         String report = TimingsProfiler.buildPlainReport();

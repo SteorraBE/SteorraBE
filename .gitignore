@@ -58,3 +58,5 @@ checkstyle-result.xml
 .steorra-launcher/
 /steorra/release/
 /.github/__pycache__/
+/steorra/tools/__pycache__/
+/steorra/.local-builds/

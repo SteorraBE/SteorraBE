@@ -4,12 +4,16 @@ The server version identifies the software build. The plugin API version identif
 
 | Channel | Example | Where to find it |
 | --- | --- | --- |
-| Local development | `1.2.2-dev.0` | Run `mvnw.cmd package` and open `steorra/target` |
+| Local development | `1.2.2-dev.2` | Run `mvnw.cmd package` and open `steorra/target` |
 | Development | `1.2.2-dev.184` | Download the artifact from a main push or pull request in GitHub Actions |
 | Beta | `1.2.2-beta.1` | GitHub prereleases |
 | Stable | `1.2.2` | GitHub releases |
 
-The development suffix uses the workflow run number. It can skip numbers because manual runs also count. A rerun retains its number. Beta numbers increment independently for each target. Local development uses zero and displays local metadata. Run `version` in the console or `/version` in game to check the actual running software.
+Local builds start at `dev.1` for each target version in each checkout. Running `mvnw.cmd package` or `mvnw.cmd clean package` again advances the number even on the same commit. Testing, compiling and restarting alone leave it unchanged. The counter lives in `steorra/.local-builds/` outside Maven's clean directory. A failure after number reservation can leave a gap.
+
+The checked-in `dev.0` version keeps Maven dependencies stable. Read `steorra/target/steorra-version.txt` for the completed server build. The launcher, JAR names, manifests and plugin kit use this numbered version. For local distribution, run `python .github/release.py --package <version>` with that value, followed by `python steorra/tools/package-plugin-kit.py --release` and `python .github/release.py --checksums`.
+
+GitHub development builds use the workflow run number. Manual runs can leave gaps and reruns keep their number. Beta numbers increment independently for each target. Local and GitHub numbers can coincide. Use `version` in the console or `/version` in game to distinguish a local build such as `local.2` from a GitHub build with a commit ID.
 
 ## Choose a release
 

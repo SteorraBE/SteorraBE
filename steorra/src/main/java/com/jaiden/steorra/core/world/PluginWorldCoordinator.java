@@ -8,7 +8,6 @@ import com.jaiden.steorra.api.world.generator.WorldGenerator;
 import com.jaiden.steorra.api.world.generator.GenerationContext;
 import com.jaiden.steorra.api.world.chunk.Chunk;
 import com.jaiden.steorra.core.Server;
-import com.jaiden.steorra.core.network.bedrock.registry.BedrockVanillaBlockData;
 import com.jaiden.steorra.core.world.generator.*;
 import java.nio.file.*;
 import java.util.*;
@@ -38,10 +37,14 @@ public final class PluginWorldCoordinator implements AutoCloseable {
     private volatile boolean starting = true;
 
     public PluginWorldCoordinator(Server server, boolean canonical) {
+        this(server, canonical, new LegacyBlockIds(server.getWorldManager().defaultWorld().blockStates()));
+    }
+
+    public PluginWorldCoordinator(Server server, boolean canonical, LegacyBlockIds legacyIds) {
         this.server = server;
         this.canonical = canonical;
         manager = server.getWorldManager();
-        legacyIds = BedrockVanillaBlockData.legacyStateIdMapping(manager.defaultWorld().blockStates());
+        this.legacyIds = legacyIds;
     }
 
     public void started() { starting = false; }

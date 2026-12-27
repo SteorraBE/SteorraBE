@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 import re
 import subprocess
+import sys
 from xml.etree import ElementTree
 from zipfile import ZipFile, ZIP_DEFLATED
 
@@ -95,7 +96,12 @@ def sync(version, api, metadata=None):
 
 
 def package(version):
-    if not re.fullmatch(BASE + rf"(?:-(?:beta|dev)\.{NUMBER})?", version) or project_version() != version:
+    sys.path.insert(0, str(SERVER / "tools"))
+    from build_version import packaged_version
+    built = packaged_version(SERVER)
+    if version == project_version() and version.endswith("-dev.0"):
+        version = built
+    if not re.fullmatch(BASE + rf"(?:-(?:beta|dev)\.{NUMBER})?", version) or built != version:
         raise ValueError("Build version does not match Maven")
     name = f"steorra-{version}"
     target = SERVER / "target"

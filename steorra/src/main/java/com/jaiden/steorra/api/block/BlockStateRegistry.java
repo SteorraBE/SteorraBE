@@ -2,6 +2,7 @@ package com.jaiden.steorra.api.block;
 
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -10,7 +11,7 @@ import java.util.Optional;
 
 public final class BlockStateRegistry {
     private final Map<String, BlockType> types = new LinkedHashMap<>();
-    private final Map<BlockState, Integer> stateIds = new LinkedHashMap<>();
+    private final Map<BlockType, Integer> firstStateIds = new IdentityHashMap<>();
     private final List<BlockState> states = new ArrayList<>();
     private boolean frozen;
 
@@ -18,10 +19,8 @@ public final class BlockStateRegistry {
         Objects.requireNonNull(type, "type");
         ensureMutable();
         if (types.putIfAbsent(type.identifier(), type) != null) throw new IllegalArgumentException("Block type already registered: " + type.identifier());
-        for (BlockState state : type.states()) {
-            stateIds.put(state, states.size());
-            states.add(state);
-        }
+        firstStateIds.put(type, states.size());
+        states.addAll(type.states());
     }
 
     public synchronized void freeze() { frozen = true; }
@@ -59,9 +58,11 @@ public final class BlockStateRegistry {
     }
 
     public synchronized int stateId(BlockState state) {
-        Integer id = stateIds.get(state);
-        if (id == null) throw new IllegalArgumentException("Unregistered block state " + state);
-        return id;
+        if (state == null) throw new IllegalArgumentException("Unregistered block state null");
+        Integer first = firstStateIds.get(state.type());
+        if (first != null) return first + state.localIndex();
+        BlockState registered = resolve(state);
+        return firstStateIds.get(registered.type()) + registered.localIndex();
     }
 
     public synchronized BlockState state(int internalId) {

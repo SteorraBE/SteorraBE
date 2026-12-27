@@ -2,7 +2,6 @@ package com.jaiden.steorra.core.world;
 
 import com.jaiden.steorra.api.block.BlockStateRegistry;
 import com.jaiden.steorra.api.world.*;
-import com.jaiden.steorra.core.network.bedrock.registry.BedrockVanillaBlockData;
 import com.jaiden.steorra.core.world.generator.DimensionGenerator;
 
 import java.io.IOException;
@@ -44,13 +43,17 @@ public final class WorldEngine {
     }
 
     public void initialize(WorldManager manager, boolean persistent, boolean canonical) {
+        initialize(manager, persistent, canonical, new LegacyBlockIds(manager.defaultWorld().blockStates()));
+    }
+
+    public void initialize(WorldManager manager, boolean persistent, boolean canonical, LegacyBlockIds legacyIds) {
         World primary = manager.defaultWorld();
         primary.setRules(rules);
         primary.setWeather(weather, 12000);
         if ((nether || end) && !canonical) throw new IllegalStateException("Dimensions require a canonical palette");
         if (radius > 0 && !persistent) throw new IllegalArgumentException("Pregeneration requires persistent worlds");
-        if (nether) register(manager, primary, 1, persistent);
-        if (end) register(manager, primary, 2, persistent);
+        if (nether) register(manager, primary, 1, persistent, legacyIds);
+        if (end) register(manager, primary, 2, persistent, legacyIds);
         if (nether || end) {
             if (rules.borderRadius() > 0 && rules.borderRadius() < 10)
                 throw new IllegalArgumentException("Dimension return portals require a border radius of at least 10");
@@ -58,7 +61,7 @@ public final class WorldEngine {
         }
     }
 
-    private void register(WorldManager manager, World primary, int dimension, boolean persistent) {
+    private void register(WorldManager manager, World primary, int dimension, boolean persistent, LegacyBlockIds legacyIds) {
         String name = primary.name() + (dimension == 1 ? "_nether" : "_end");
         if (name.length() > 64) throw new IllegalArgumentException("Dimension name exceeds 64 characters");
         long seed = primary.seed() ^ (dimension == 1 ? 0x4e6574686572L : 0x456e64L);
@@ -70,7 +73,7 @@ public final class WorldEngine {
         if (persistent) ensureProfile(directory, dimension, seed);
         BlockStateRegistry states = primary.blockStates();
         var provider = persistent ? new DiskWorldProvider(directory, states,
-                BedrockVanillaBlockData.legacyStateIdMapping(states)) : new MemoryWorldProvider();
+                legacyIds) : new MemoryWorldProvider();
         World world = new World(settings, states, provider, new DimensionGenerator(persistent && dimension == 2 ? directory : null));
         world.setRules(rules);
         manager.register(world);

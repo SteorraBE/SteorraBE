@@ -2,7 +2,7 @@
 
 ## Run and update on Windows
 
-Use a JDK 21 or newer. Extract the entire Windows ZIP into a dedicated folder. Keep `Steorra.jar`, `start.bat` and `SteorraLauncher.java` together. The installed JAR takes precedence. For a source checkout, run `mvnw.cmd package` at the repository root, then run `steorra\start.bat`. The launcher reads the Maven project version and selects that exact build in `target`. Without a project or installed JAR it accepts a single legacy versioned JAR. It refuses to guess between multiple candidates.
+Use a JDK 21 or newer. Extract the entire Windows ZIP into a dedicated folder. Keep `Steorra.jar`, `start.bat` and `SteorraLauncher.java` together. The installed JAR takes precedence. For a source checkout, run `mvnw.cmd package` at the repository root, then run `steorra\start.bat`. The launcher checks the Maven version and uses `target/steorra-version.txt` to select the completed local build. Without a project or installed JAR it accepts a single legacy versioned JAR. It refuses to guess between multiple candidates.
 
 1. Back up the complete stopped server before an upgrade. Save the previous distribution separately.
 2. For a staged update, use a trusted shaded JAR. Copy it beside the active JAR under the **active filename** plus `.next`, for example `Steorra.jar.next`. Finish copying before issuing `restart`. Keep the filename even if the version inside changes. Do not replace launcher files while a server is running.

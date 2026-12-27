@@ -30,17 +30,18 @@ public final class BlockType {
         }
         this.propertyIndices = Collections.unmodifiableMap(indices);
 
-        List<List<Object>> stateValues;
-        if (indexedStates != null) stateValues = decodeIndices(indexedStates);
-        else if (builder.validStates.isEmpty()) stateValues = enumerateCartesian(properties);
-        else stateValues = validateExplicitStates(builder.validStates);
-        if (stateValues.isEmpty()) throw new IllegalArgumentException("Block type has no states: " + identifier);
-        if (stateValues.size() > MAX_STATES_PER_TYPE) throw new IllegalArgumentException("Block type has too many states: " + identifier);
+        List<List<Object>> explicit = List.of();
+        if (indexedStates == null) {
+            explicit = builder.validStates.isEmpty() ? enumerateCartesian(properties) : validateExplicitStates(builder.validStates);
+        }
+        int count = indexedStates == null ? explicit.size() : indexedStates.length;
+        if (count == 0) throw new IllegalArgumentException("Block type has no states: " + identifier);
+        if (count > MAX_STATES_PER_TYPE) throw new IllegalArgumentException("Block type has too many states: " + identifier);
 
-        ArrayList<BlockState> builtStates = new ArrayList<>(stateValues.size());
-        HashMap<List<Object>, BlockState> byValues = HashMap.newHashMap(stateValues.size());
-        for (int index = 0; index < stateValues.size(); index++) {
-            List<Object> values = List.copyOf(stateValues.get(index));
+        ArrayList<BlockState> builtStates = new ArrayList<>(count);
+        HashMap<List<Object>, BlockState> byValues = HashMap.newHashMap(count);
+        for (int index = 0; index < count; index++) {
+            List<Object> values = indexedStates == null ? explicit.get(index) : decodeIndices(indexedStates[index]);
             BlockState state = new BlockState(this, values, index);
             if (byValues.put(values, state) != null) throw new IllegalArgumentException("Duplicate state for " + identifier + ": " + values);
             builtStates.add(state);
@@ -99,16 +100,11 @@ public final class BlockType {
         return List.copyOf(result);
     }
 
-    private List<List<Object>> decodeIndices(int[][] rows) {
-        if (rows.length > MAX_STATES_PER_TYPE) throw new IllegalArgumentException("Too many states for " + identifier);
-        var result = new ArrayList<List<Object>>(rows.length);
-        for (int[] row : rows) {
-            if (row.length != properties.size()) throw new IllegalArgumentException("Wrong property count for " + identifier);
-            Object[] values = new Object[row.length];
-            for (int i = 0; i < row.length; i++) values[i] = properties.get(i).allowedValues().get(row[i]);
-            result.add(List.of(values));
-        }
-        return result;
+    private List<Object> decodeIndices(int[] row) {
+        if (row.length != properties.size()) throw new IllegalArgumentException("Wrong property count for " + identifier);
+        Object[] values = new Object[row.length];
+        for (int i = 0; i < row.length; i++) values[i] = properties.get(i).allowedValues().get(row[i]);
+        return List.of(values);
     }
 
     private List<List<Object>> validateExplicitStates(List<Map<String, ?>> validStates) {
@@ -137,7 +133,9 @@ public final class BlockType {
     }
 
     private static List<Object> defaultValues(List<BlockProperty<?>> properties) {
-        return properties.stream().map(BlockProperty::defaultValue).map(Object.class::cast).toList();
+        var values = new ArrayList<Object>(properties.size());
+        for (var property : properties) values.add(property.defaultValue());
+        return values;
     }
 
     private static String validateIdentifier(String identifier) {

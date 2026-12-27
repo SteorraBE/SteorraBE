@@ -186,6 +186,40 @@ public final class TimingsProfiler {
         }
     }
 
+    public static String buildOverview() {
+        TickStats stats;
+        String resources;
+        String duration;
+        synchronized (TICK_LOCK) {
+            stats = computeTickStats();
+            if (stats == null) return "§eNo ticks recorded. §7Run §f/timings on §7and play for a minute.";
+            var sample = TimingsResources.Sample.read();
+            resources = RESOURCES.summary(sample);
+            duration = formatDurationNanos(RESOURCES.duration(sample.time()));
+        }
+        String status = stats.size < 100 ? "§eShort sample" : stats.avgMs > 50 ? "§cServer falling behind"
+                : stats.slow > 0 ? "§eSlow ticks detected" : "§aKeeping up";
+        var out = new StringBuilder("§bSteorra timings  §7|  ").append(status);
+        out.append(String.format(Locale.ROOT,
+                "%n§7Last %d ticks  §f%.1f ms average §7(target 50 ms or less)%n"
+                + "§7Estimated speed  §f%.1f / 20 TPS  §7|  §f%d §7slow ticks  |  Worst §f%.1f ms%n",
+                stats.size, stats.avgMs, stats.tps, stats.slow, stats.maxMs));
+        out.append("§7Recording ").append(duration).append("  |  ").append(resources);
+        var sections = snapshotSections();
+        var root = sections.get("Tick");
+        if (root != null && root.totalNs > 0) {
+            String prefix = "Tick" + PATH_SEPARATOR;
+            sections.entrySet().stream().filter(e -> e.getKey().startsWith(prefix)
+                    && e.getKey().indexOf(PATH_SEPARATOR, prefix.length()) < 0)
+                    .min(descendingByTotal()).ifPresent(e -> out.append(String.format(Locale.ROOT,
+                            "%n§7Largest share of recorded tick time  §f%s (%.1f%%)",
+                            e.getKey().substring(prefix.length()), 100.0 * e.getValue().totalNs / root.totalNs)));
+        }
+        if (stats.size < 100) out.append("\n§7Record a minute of normal play before drawing conclusions.");
+        else if (stats.slow > 0) out.append("\n§7Repeat the action that felt slow and compare a fresh recording.");
+        return out.append("\n§b/timings paste §7for a shareable chart  |  §b/timings full §7for local details").toString();
+    }
+
     public static String buildReport() {
         Map<String, SectionSnapshot> snapshot = snapshotSections();
         StringBuilder sb = new StringBuilder();
@@ -207,6 +241,9 @@ public final class TimingsProfiler {
             sb.append(String.format(Locale.ROOT,
                     "§7Last %d ticks: §fp95 %.2f ms / p99 %.2f ms §7| Over 50 ms: §f%d%n",
                     stats.size, stats.p95, stats.p99, stats.slow));
+            sb.append("Tick peaks (ms):");
+            for (long peak : stats.peaks) sb.append(' ').append(Math.round(peak / 10_000.0) / 100.0);
+            sb.append('\n');
         } else {
             sb.append("§7No tick samples recorded yet.\n");
         }
@@ -375,10 +412,15 @@ public final class TimingsProfiler {
 
         double avgMs = nanosToMillis(total) / size;
         double tps = Math.min(20.0, 1000.0 / Math.max(avgMs, 1.0e-6));
+        long[] peaks = new long[Math.min(60, size)];
+        for (int i = 0; i < size; i++) {
+            int bucket = i * peaks.length / size;
+            peaks[bucket] = Math.max(peaks[bucket], snapshot[i]);
+        }
         Arrays.sort(snapshot);
         return new TickStats(avgMs, nanosToMillis(min), nanosToMillis(max), tps, nanosToMillis(total), size,
                 nanosToMillis(snapshot[Math.ceilDiv(size * 95, 100) - 1]),
-                nanosToMillis(snapshot[Math.ceilDiv(size * 99, 100) - 1]), slow);
+                nanosToMillis(snapshot[Math.ceilDiv(size * 99, 100) - 1]), slow, peaks);
     }
 
     private static double nanosToMillis(long nanos) {
@@ -420,6 +462,6 @@ public final class TimingsProfiler {
     }
 
     private record TickStats(double avgMs, double minMs, double maxMs, double tps, double totalMs,
-                             int size, double p95, double p99, int slow) {
+                             int size, double p95, double p99, int slow, long[] peaks) {
     }
 }

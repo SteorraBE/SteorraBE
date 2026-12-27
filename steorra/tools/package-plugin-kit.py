@@ -4,6 +4,7 @@ from zipfile import ZipFile, ZIP_DEFLATED
 from hashlib import sha1
 import re
 import argparse
+from build_version import packaged_version
 
 parser = argparse.ArgumentParser()
 parser.add_argument("--release", action="store_true")
@@ -12,7 +13,7 @@ args = parser.parse_args()
 root = Path(__file__).resolve().parents[2]
 server = root / "steorra"
 starter = root / "plugin-starter"
-version = re.search(r"<version>([^<]+)</version>", (server / "pom.xml").read_text()).group(1)
+version = packaged_version(server)
 api = re.search(r'VERSION = "([^"]+)"', (server / "src/main/java/com/jaiden/steorra/api/plugin/PluginApi.java").read_text()).group(1)
 artifact = f"steorra-api-{version}"
 folder = f"Steorra-API-{api}-Plugin-Kit"
@@ -25,7 +26,8 @@ pom = re.sub(r"<repositories>.*?</repositories>", """<repositories>
             <url>file:///${project.basedir}/repo</url>
         </repository>
     </repositories>""", pom, flags=re.S)
-pom = pom.replace("<artifactId>steorra</artifactId>", "<artifactId>steorra-api</artifactId>")
+pom = re.sub(r"<artifactId>steorra</artifactId>(\s*)<version>[^<]+</version>",
+             lambda match: f"<artifactId>steorra-api</artifactId>{match[1]}<version>{version}</version>", pom)
 provided = f"""<project xmlns="http://maven.apache.org/POM/4.0.0">
     <modelVersion>4.0.0</modelVersion>
     <groupId>com.jaiden.steorra</groupId>

@@ -37,7 +37,8 @@ public final class BlockProperty<T> {
 
     public static BlockProperty<Integer> integer(String name, int defaultValue, int... allowedValues) {
         if (allowedValues.length == 0) throw new IllegalArgumentException("Integer property requires allowed values");
-        List<Integer> values = java.util.Arrays.stream(allowedValues).boxed().toList();
+        var values = new java.util.ArrayList<Integer>(allowedValues.length);
+        for (int value : allowedValues) values.add(value);
         return new BlockProperty<>(name, Integer.class, defaultValue, values);
     }
 

@@ -33,12 +33,20 @@ public class PluginManager {
     private final Map<String, LoadedPlugin> loadedPlugins = new ConcurrentHashMap<>();
     private final CopyOnWriteArrayList<LoadedPlugin> enabledOrder = new CopyOnWriteArrayList<>();
     private File pluginFolder;
+    private java.util.function.Consumer<String> diagnostics = line -> {
+        if (!line.startsWith("[DEBUG]")) System.out.println(line);
+    };
 
     public PluginManager(Scheduler scheduler, EventBus events, CommandManager commands, PluginServer server) {
         this.scheduler = java.util.Objects.requireNonNull(scheduler, "scheduler");
         this.events = java.util.Objects.requireNonNull(events, "events");
         this.commands = java.util.Objects.requireNonNull(commands, "commands");
         this.server = java.util.Objects.requireNonNull(server, "server");
+    }
+
+    public void init(File folder, java.util.function.Consumer<String> diagnostics) {
+        this.diagnostics = java.util.Objects.requireNonNull(diagnostics);
+        init(folder);
     }
 
     public void init(File folder) {
@@ -62,19 +70,19 @@ public class PluginManager {
     private void doLoadPlugins() {
         File[] jars = pluginFolder.listFiles((dir, name) -> name.endsWith(".jar"));
         if (jars == null || jars.length == 0) {
-            System.out.println("[DEBUG] No plugin JARs found in folder: " + pluginFolder.getAbsolutePath());
+            diagnostics.accept("[DEBUG] No plugin JARs found in folder: " + pluginFolder.getAbsolutePath());
             return;
         }
 
         Arrays.sort(jars, java.util.Comparator.comparing(File::getName));
 
-        System.out.println("[DEBUG] Found " + jars.length + " plugin JAR(s).");
+        diagnostics.accept("[DEBUG] Found " + jars.length + " plugin JAR(s).");
 
         Map<String, LoadedPlugin> tempPlugins = new LinkedHashMap<>();
         TimingsProfiler.startSection("Discover");
         try {
             for (File jar : jars) {
-                System.out.println("[DEBUG] Attempting to load plugin: " + jar.getName());
+                diagnostics.accept("[DEBUG] Attempting to load plugin: " + jar.getName());
                 String section = "Load > " + jar.getName();
                 LoadedPlugin plugin = null;
                 TimingsProfiler.startSection(section);
@@ -84,7 +92,7 @@ public class PluginManager {
                         if (tempPlugins.putIfAbsent(plugin.getMeta().getName(), plugin) != null) {
                             throw new IllegalStateException("Duplicate plugin name " + plugin.getMeta().getName());
                         }
-                        System.out.println("[DEBUG] Plugin detected: " + plugin.getMeta().getName() +
+                        diagnostics.accept("[DEBUG] Plugin detected: " + plugin.getMeta().getName() +
                                 " v" + plugin.getMeta().getVersion());
                     } else {
                         System.out.println("[WARN] JAR " + jar.getName() + " does not contain a valid plugin.");
@@ -155,7 +163,7 @@ public class PluginManager {
                     loadedPlugins.put(pluginName, plugin);
                     enabledOrder.add(plugin);
                     events.call(new PluginLifecycleEvent(pluginName, Stage.ENABLED));
-                    System.out.println("[INFO] Loaded plugin: " + pluginName +
+                    diagnostics.accept("[INFO] Loaded plugin: " + pluginName +
                             " v" + plugin.getMeta().getVersion());
                 } catch (Exception | LinkageError e) {
                     System.out.println("[ERROR] Error enabling plugin " + pluginName + ": " + e.getMessage());

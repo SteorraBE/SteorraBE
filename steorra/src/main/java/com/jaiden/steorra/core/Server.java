@@ -5,7 +5,9 @@ import com.jaiden.steorra.core.admin.*;
 import com.jaiden.steorra.core.world.ServerBackup;
 import com.jaiden.steorra.core.player.ChunkView;
 import com.jaiden.steorra.core.player.PlayerDataStore;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
 
 import com.jaiden.steorra.core.gameplay.BuildingStorage;
 import com.jaiden.steorra.core.player.OperatorStore;
@@ -34,6 +36,7 @@ import com.jaiden.steorra.core.network.nethernet.NetherNetServer;
 import com.jaiden.steorra.core.player.PlayerManager;
 import com.jaiden.steorra.core.world.ChunkStorageException;
 import com.jaiden.steorra.core.world.DiskWorldProvider;
+import com.jaiden.steorra.core.world.LegacyBlockIds;
 import com.jaiden.steorra.core.world.WorldEngine;
 import com.jaiden.steorra.core.world.ManagedTerrain;
 import com.jaiden.steorra.core.world.MemoryWorldProvider;
@@ -77,6 +80,7 @@ public class Server {
     private AdminConfig admin = AdminConfig.read(Map.of());
     private RunGuard guard;
     private ServerLog log;
+    private ServerConsole console;
     private ServerBackup backups;
     private final AtomicBoolean backupRequested = new AtomicBoolean();
     private final AtomicBoolean restart = new AtomicBoolean();
@@ -102,6 +106,7 @@ public class Server {
     }
 
     private BlockStateRegistry blockStateRegistry;
+    private LegacyBlockIds legacyIds;
     private BedrockBlockRuntimeRegistry bedrockBlockRuntimeRegistry;
     private BedrockChunkPreparation chunkPreparation;
     private volatile boolean canonicalBlockPalette;
@@ -188,26 +193,38 @@ public class Server {
         if (current != this && !INSTANCE.compareAndSet(null, this)) {
             throw new IllegalStateException("Another server instance is already active");
         }
-        logInfo("Steorra Server starting...");
-        logInfo(BuildInfo.summary());
         startTimeMillis = System.currentTimeMillis();
-        try {
+        boolean networkStarted = false;
+        try (var loader = Executors.newThreadPerTaskExecutor(Thread.ofPlatform().name("Steorra-Startup-", 1).factory())) {
             guard = new RunGuard(Path.of("."));
+            var palette = CompletableFuture.supplyAsync(BedrockVanillaBlockData::load, loader);
             loadConfig();
             log = new ServerLog(Path.of("logs"), admin.logMiB() * 1024L * 1024, admin.archives());
+            console = new ServerConsole(log);
+            console.banner();
+            log.detail("[INFO] " + BuildInfo.summary());
+            logConfiguration();
+            var rakNet = CompletableFuture.supplyAsync(this::prepareRakNet, loader);
+            var netherNet = CompletableFuture.supplyAsync(this::prepareNetherNet, loader);
             backups = new ServerBackup(Path.of("."), admin.keep(), admin.backupMinutes());
             if (guard.crashed()) logWarn("Unclean shutdown detected. Checking interrupted player saves and loading committed regions.");
             PlayerDataStore.prepare(Path.of("playerdata"), guard.crashed(), admin.migratePlayers());
             networkPolicy.access().open(Path.of("data", "access.properties"));
             SkinPolicy.initialize();
+            initModules(palette.join());
+            initWorld();
+            initAPI();
+            initRakNetServer(rakNet.join());
+            initNetherNetServer(netherNet.join());
+            networkStarted = true;
         } catch (IOException e) {
             throw new UncheckedIOException(e);
+        } finally {
+            if (!networkStarted) closeNetwork();
         }
-        initModules();
-        initWorld();
-        initAPI();
-        initRakNetServer();
-        initNetherNetServer();
+        console.row("RakNet", "UDP " + rakNetPort + "  /  " + networkPolicy.maxPlayers() + " slots");
+        if (netherNetServer != null)
+            console.row("NetherNet", "TCP " + netherNetSignalingPort + "  /  UDP " + netherNetWebRtcPort);
 
         running.set(true);
         tickThread = new Thread(this::runTickLoop, "Server-Tick-Thread");
@@ -220,7 +237,10 @@ public class Server {
         guard.watch(tickThread, admin.watchdogSeconds());
         tickThread.start();
 
-        logInfo("Steorra Server started!");
+        if (Boolean.getBoolean("steorra.launcher") ||
+                System.getProperty("java.class.path", "").replace(java.io.File.separatorChar, '/').startsWith(".steorra-launcher/"))
+            log.display("[INFO] Steorra Server started!");
+        console.ready(getUptimeMillis());
 
         Thread consoleThread = new Thread(this::runConsole, "Server-Console-Thread");
         consoleThread.setDaemon(true);
@@ -306,6 +326,9 @@ public class Server {
             throw new IllegalStateException("Failed to read steorra.yml", exception);
         }
 
+    }
+
+    private void logConfiguration() {
         logInfo("Debug mode: " + (debugMode ? "ENABLED" : "DISABLED"));
         logInfo("RakNet server port: " + rakNetPort);
         logInfo("Configured world: " + worldName + " (generator=" + worldGenerator + ", seed=" + worldSeed + ")");
@@ -370,7 +393,7 @@ public class Server {
         Thread.ofPlatform().daemon(false).name("Steorra-Restart").start(this::stop);
     }
 
-    private void initModules() {
+    private void initModules(BedrockVanillaBlockData.LoadedBlockData blockData) {
         logInfo("Initializing core modules...");
         Path bedrockDataDirectory = BedrockVanillaBlockData.ensureExternalDataDirectory();
         Path palettePath = BedrockVanillaBlockData.externalPalettePath();
@@ -378,8 +401,8 @@ public class Server {
         logInfo("Bedrock data directory: " + bedrockDataDirectory);
         logInfo("Bedrock " + paletteVersion + " palette path: " + palettePath);
 
-        BedrockVanillaBlockData.LoadedBlockData blockData = BedrockVanillaBlockData.load();
         this.blockStateRegistry = blockData.blockStates();
+        this.legacyIds = new LegacyBlockIds(blockStateRegistry);
         this.bedrockBlockRuntimeRegistry = blockData.runtimeIds();
         this.chunkPreparation = new BedrockChunkPreparation(bedrockBlockRuntimeRegistry);
         this.canonicalBlockPalette = blockData.canonical();
@@ -451,7 +474,7 @@ public class Server {
         );
         var provider = worldPersistent
                 ? new DiskWorldProvider(worldDirectory, blockStateRegistry,
-                        BedrockVanillaBlockData.legacyStateIdMapping(blockStateRegistry))
+                        legacyIds)
                 : new MemoryWorldProvider();
         return new World(settings, blockStateRegistry, provider, generator);
     }
@@ -464,7 +487,7 @@ public class Server {
         Path worldDirectory = Path.of("worlds", worldName);
         worldManager.register(world);
         worldManager.setDefaultWorld(world);
-        worldEngine.initialize(worldManager, worldPersistent, canonicalBlockPalette);
+        worldEngine.initialize(worldManager, worldPersistent, canonicalBlockPalette, legacyIds);
         for (Object entry : additionalWorlds) {
             if (!(entry instanceof Map<?, ?> options) || !(options.get("name") instanceof String name))
                 throw new IllegalArgumentException("Each additional world needs a name");
@@ -503,13 +526,19 @@ public class Server {
 
         int spawnChunkX = Math.floorDiv(world.spawn().x(), 16);
         int spawnChunkZ = Math.floorDiv(world.spawn().z(), 16);
+        int preloaded = 0;
         if (worldPersistent) {
-            int preloaded = preloadSpawnChunks(world, Math.min(maxChunkRadius, MAX_PRELOADED_SPAWN_RADIUS));
+            preloaded = preloadSpawnChunks(world, Math.min(maxChunkRadius, MAX_PRELOADED_SPAWN_RADIUS));
             logInfo("Preloaded " + preloaded + " spawn chunks for '" + world.name() + "'");
         }
         if (!worldPersistent) world.chunk(spawnChunkX, spawnChunkZ);
         logInfo("Loaded world '" + world.name() + "' at spawn " + world.spawn()
                 + " using " + world.generator().getClass().getSimpleName());
+        String terrain = world.generator().getClass().getSimpleName().replaceFirst("(World)?Generator$", "");
+        console.row("World", world.name() + "  /  " + terrain + "  /  "
+                + (worldPersistent ? preloaded + " spawn chunks" : "temporary"));
+        console.row("Settings", maxChunkRadius + " chunk radius  /  "
+                + (worldPersistent && autosaveIntervalSeconds > 0 ? "autosave every " + autosaveIntervalSeconds + "s" : "autosave off"));
     }
 
     int preloadSpawnChunks(World world, int radius) {
@@ -547,7 +576,7 @@ public class Server {
         new AdminCommands(this).register();
         this.playerManager = new PlayerManager(Path.of("playerdata"), worldManager);
         this.operatorStore = new OperatorStore(Path.of("data", "operators.tsv"));
-        lifecycle = new com.jaiden.steorra.core.world.PluginWorldCoordinator(this, canonicalBlockPalette);
+        lifecycle = new com.jaiden.steorra.core.world.PluginWorldCoordinator(this, canonicalBlockPalette, legacyIds);
         this.pluginManager = new PluginManager(scheduler, eventBus, commandManager,
                 new PluginServer(playerManager, worldManager, bedrockPlayers::broadcast,
                         bedrockPlayers::refreshCommands,
@@ -559,7 +588,14 @@ public class Server {
                         bedrockPlayers::sendMessage, bedrockPlayers::teleport, bedrockPlayers::setSidebar,
                         bedrockPlayers::setNameTags, bedrockPlayers, lifecycle::bind));
         File pluginFolder = new File("plugins");
-        pluginManager.init(pluginFolder);
+        pluginManager.init(pluginFolder, line -> {
+            if (debugMode || running.get() && line.startsWith("[INFO]")) System.out.println(line);
+            else log.detail(line);
+        });
+        var plugins = pluginManager.getPlugins();
+        String names = plugins.stream().limit(3).map(plugin -> plugin.getMeta().getName() + " v"
+                + plugin.getMeta().getVersion()).collect(java.util.stream.Collectors.joining(", "));
+        console.row("Plugins", plugins.isEmpty() ? "None" : names + (plugins.size() > 3 ? " +" + (plugins.size() - 3) : ""));
         lifecycle.started();
         com.jaiden.steorra.api.item.NativeItemRegistry.global().freeze();
         if (!com.jaiden.steorra.api.item.NativeItemRegistry.global().entries().isEmpty()) {
@@ -576,24 +612,23 @@ public class Server {
         }
     }
 
-    private void initRakNetServer() {
-        nettyGroup = new NioEventLoopGroup();
-        try {
-            Bootstrap bootstrap = new Bootstrap();
-            bootstrap.group(nettyGroup)
-                    .channel(NioDatagramChannel.class)
-                    .option(ChannelOption.SO_BROADCAST, true)
-                    .handler(new RakNetPacketHandler());
+    private Bootstrap prepareRakNet() {
+        nettyGroup = new NioEventLoopGroup(1);
+        return new Bootstrap().group(nettyGroup)
+                .channel(NioDatagramChannel.class)
+                .option(ChannelOption.SO_BROADCAST, true)
+                .handler(new RakNetPacketHandler());
+    }
 
+    private void initRakNetServer(Bootstrap bootstrap) {
+        try {
             ChannelFuture future = bootstrap.bind(rakNetPort).sync();
             rakNetChannel = future.channel();
             logInfo("RakNet server listening on port " + rakNetPort);
         } catch (InterruptedException exception) {
             Thread.currentThread().interrupt();
-            nettyGroup.shutdownGracefully();
             throw new IllegalStateException("Interrupted while starting RakNet server", exception);
-        } catch (RuntimeException exception) {
-            nettyGroup.shutdownGracefully();
+        } catch (Exception exception) {
             throw new IllegalStateException("Failed to start RakNet server on port " + rakNetPort, exception);
         }
     }
@@ -726,16 +761,26 @@ public class Server {
         }
     }
 
-    private void initNetherNetServer() {
-        if (!netherNetEnabled) return;
+    private NetherNetServer.Prepared prepareNetherNet() {
+        if (!netherNetEnabled) return null;
         if (netherNetSignalingPort < 1 || netherNetSignalingPort > 65535
                 || netherNetWebRtcPort < 1 || netherNetWebRtcPort > 65535 || netherNetWebRtcPort == rakNetPort) {
             logWarn("NetherNet could not start. Use valid signaling and WebRTC ports and a separate UDP port from RakNet.");
-            return;
+            return null;
         }
         try {
-            netherNetServer = new NetherNetServer(netherNetSignalingPort, netherNetWebRtcPort,
-                    netherNetAdvertisedAddress, Path.of("data", "nethernet", "identity.pem"),
+            return new NetherNetServer.Prepared(Path.of("data", "nethernet", "identity.pem"));
+        } catch (Exception | LinkageError exception) {
+            logWarn("NetherNet could not start: " + exception);
+            return null;
+        }
+    }
+
+    private void initNetherNetServer(NetherNetServer.Prepared prepared) {
+        if (prepared == null) return;
+        try {
+            netherNetServer = new NetherNetServer(prepared, netherNetSignalingPort, netherNetWebRtcPort,
+                    netherNetAdvertisedAddress,
                     "Steorra " + VERSION, worldName, networkPolicy.maxPlayers(), playerManager::onlineCount);
             logInfo("NetherNet listening on TCP " + netherNetSignalingPort + " and UDP " + netherNetWebRtcPort);
         } catch (Exception | LinkageError exception) {
@@ -762,8 +807,15 @@ public class Server {
         }
     }
 
+    private void closeNetwork() {
+        if (netherNetServer != null) cleanup(netherNetServer::close);
+        if (rakNetChannel != null) cleanup(() -> rakNetChannel.close().syncUninterruptibly());
+        if (nettyGroup != null)
+            cleanup(() -> nettyGroup.shutdownGracefully(0, 5, java.util.concurrent.TimeUnit.SECONDS).syncUninterruptibly());
+    }
+
     private void shutdown() {
-        logInfo("Stopping Steorra Server...");
+        console.status("STOP", "Saving worlds and player data...");
 
         try {
             if (tickThread != null && tickThread != Thread.currentThread()) tickThread.join();
@@ -771,10 +823,7 @@ public class Server {
             Thread.currentThread().interrupt();
         }
 
-        if (netherNetServer != null) cleanup(netherNetServer::close);
-        if (rakNetChannel != null) cleanup(() -> rakNetChannel.close().syncUninterruptibly());
-        if (nettyGroup != null)
-            cleanup(() -> nettyGroup.shutdownGracefully(0, 5, java.util.concurrent.TimeUnit.SECONDS).syncUninterruptibly());
+        closeNetwork();
         cleanup(backups::close);
         if (chunkPreparation != null) cleanup(chunkPreparation::close);
         if (pluginManager != null) cleanup(pluginManager::disableAll);
@@ -785,9 +834,12 @@ public class Server {
         cleanup(() -> saveWorldGameplay(true));
         if (worldManager != null) cleanup(worldManager::close);
         if (scheduler != null) cleanup(scheduler::shutdown);
-        cleanup(TimingsProfiler::printSummary);
+        cleanup(() -> {
+            if (debugMode) TimingsProfiler.printSummary();
+            else log.detail(TimingsProfiler.buildReport());
+        });
         INSTANCE.compareAndSet(this, null);
-        logInfo("Steorra Server stopped.");
+        console.status("STOP", "Steorra Server stopped.");
     }
 
     private void cleanup(Runnable action) {
@@ -799,7 +851,8 @@ public class Server {
     }
 
     private void logInfo(String message) {
-        System.out.println("[INFO] " + message);
+        if (log == null || debugMode) System.out.println("[INFO] " + message);
+        else log.detail("[INFO] " + message);
     }
 
     private void saveWorldGameplay() { saveWorldGameplay(false); }
@@ -826,7 +879,8 @@ public class Server {
     }
 
     private void logWarn(String message) {
-        System.out.println("[WARN] " + message);
+        if (console == null) System.out.println("[WARN] " + message);
+        else console.status("WARN", message);
     }
 
     private void logDebug(String message) {
@@ -921,7 +975,6 @@ public class Server {
 
     private void runConsole() {
         try (Scanner scanner = new Scanner(System.in)) {
-            System.out.println("Type 'stop' to shutdown the server.");
             while (running.get() && scanner.hasNextLine()) {
                 String line = scanner.nextLine().trim();
                 if (line.isEmpty()) continue;

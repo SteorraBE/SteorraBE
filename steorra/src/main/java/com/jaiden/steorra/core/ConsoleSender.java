@@ -31,6 +31,7 @@ public class ConsoleSender implements CommandSender {
     );
 
     private String translateColors(String message) {
+        if (!ServerConsole.color()) return message.replaceAll("(?i)\u00a7[0-9a-fk-or]", "");
         for (Map.Entry<Character, String> entry : ANSI_CODES.entrySet()) {
             message = message.replace("§" + entry.getKey(), entry.getValue());
         }

@@ -17,9 +17,11 @@ public final class PasteUploader {
     private static final Pattern URL_PATTERN = Pattern.compile("\"url\"\\s*:\\s*\"([^\"]+)\"");
     private static final Pattern ERROR_PATTERN = Pattern.compile("\"error\"\\s*:\\s*\"([^\"]+)\"");
 
-    private static final HttpClient CLIENT = HttpClient.newBuilder()
-            .connectTimeout(Duration.ofSeconds(10))
-            .build();
+    private static final class UploadClient {
+        private static final HttpClient INSTANCE = HttpClient.newBuilder()
+                .connectTimeout(Duration.ofSeconds(10))
+                .build();
+    }
 
     private PasteUploader() {
     }
@@ -51,7 +53,7 @@ public final class PasteUploader {
                 .build();
 
         try {
-            HttpResponse<String> response = CLIENT.send(request, HttpResponse.BodyHandlers.ofString());
+            HttpResponse<String> response = UploadClient.INSTANCE.send(request, HttpResponse.BodyHandlers.ofString());
             String responseBody = response.body();
 
             if (response.statusCode() != 200) {
