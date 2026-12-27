@@ -100,11 +100,12 @@ final class ExplosionEngine {
     }
 
     private static float resistance(String id) {
-        if (id.equals("minecraft:bedrock") || id.equals("minecraft:barrier")
+        if (id.equals("minecraft:bedrock") || id.equals("minecraft:barrier") || id.equals("minecraft:reinforced_deepslate")
                 || id.equals("minecraft:obsidian") || id.equals("minecraft:crying_obsidian")) return 1200;
         if (id.contains("water") || id.contains("lava")) return 100;
         if (id.equals(AIR) || id.equals("minecraft:fire")) return 0;
         if (id.contains("stone") || id.equals("minecraft:deepslate") || id.equals("minecraft:brick_block")) return 6;
+        if (id.endsWith("_wall") || id.endsWith("_bars") || id.endsWith("_chain") || id.endsWith("copper_grate")) return 6;
         if (id.contains("iron_block") || id.contains("diamond_block")) return 6;
         if (id.contains("log") || id.contains("planks") || id.contains("wood")) return 2;
         return 0.5F;

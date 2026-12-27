@@ -349,8 +349,16 @@ public final class PlayerCollision {
         if (name.endsWith("_stairs")) {
             return intersectsStairs(body, state, x, y, z);
         }
-        if (isFence(name) || name.equals("iron_bars")) {
-            return intersectsConnectedBlock(world, body, state, x, y, z, name.equals("iron_bars"));
+        if (name.endsWith("_chain")) {
+            Object axis = state.properties().get("pillar_axis");
+            double dx = "x".equals(axis) ? 0 : 0.40625;
+            double dy = "y".equals(axis) ? 0 : 0.40625;
+            double dz = "z".equals(axis) ? 0 : 0.40625;
+            return body.intersects(x + dx, y + dy, z + dz, x + 1 - dx, y + 1 - dy, z + 1 - dz);
+        }
+        if (name.endsWith("_wall")) return intersectsWall(body, state, x, y, z);
+        if (isFence(name) || thinBarrier(name)) {
+            return intersectsConnectedBlock(world, body, state, x, y, z, thinBarrier(name));
         }
         if (name.endsWith("_carpet") || name.equals("carpet")) {
             return body.intersects(x, y, z, x + 1, y + 0.0625, z + 1);
@@ -407,6 +415,30 @@ public final class PlayerCollision {
                 x + (direction == 1 ? 0.5 : 1), y + 0.5, z + (direction == 3 ? 0.5 : 1));
     }
 
+    private static boolean thinBarrier(String name) {
+        return name.endsWith("_bars") || name.endsWith("glass_pane");
+    }
+
+    private static boolean intersectsWall(Probe body, BlockState state, int x, int y, int z) {
+        var props = state.properties();
+        double top = y + 1.5;
+        boolean hit = Boolean.TRUE.equals(props.get("wall_post_bit"))
+                && body.intersects(x + 0.25, y, z + 0.25, x + 0.75, top, z + 0.75);
+        if (wallArm(props.get("wall_connection_type_west")))
+            hit |= body.intersects(x, y, z + 0.3125, x + 0.5, top, z + 0.6875);
+        if (wallArm(props.get("wall_connection_type_east")))
+            hit |= body.intersects(x + 0.5, y, z + 0.3125, x + 1, top, z + 0.6875);
+        if (wallArm(props.get("wall_connection_type_north")))
+            hit |= body.intersects(x + 0.3125, y, z, x + 0.6875, top, z + 0.5);
+        if (wallArm(props.get("wall_connection_type_south")))
+            hit |= body.intersects(x + 0.3125, y, z + 0.5, x + 0.6875, top, z + 1);
+        return hit;
+    }
+
+    private static boolean wallArm(Object type) {
+        return "short".equals(type) || "tall".equals(type);
+    }
+
     private static boolean intersectsConnectedBlock(World world, Probe body, BlockState state,
                                                      int x, int y, int z, boolean bars) {
         double inset = bars ? 0.4375 : 0.375;
@@ -423,7 +455,7 @@ public final class PlayerCollision {
         if (state.properties().get(property) instanceof Boolean connected) return connected;
         if (world.loadedChunk(x >> 4, z >> 4).isEmpty()) return false;
         String name = vanillaName(world.blockState(x, y, z));
-        return isFullBlock(name) || (bars ? name.equals("iron_bars") : isFence(name) || name.endsWith("fence_gate"));
+        return isFullBlock(name) || (bars ? thinBarrier(name) : isFence(name) || name.endsWith("fence_gate"));
     }
 
     private static boolean isFence(String name) {
@@ -434,7 +466,8 @@ public final class PlayerCollision {
         return isFullBlock(name) || (name.equals("chest") || name.equals("ender_chest")) || name.endsWith("_door") || name.endsWith("trapdoor")
                 || name.endsWith("fence_gate") || name.endsWith("_sign") || name.equals("torch")
                 || name.equals("cactus") || name.equals("hopper") || isLeaves(name)
-                || name.equals("iron_bars") || name.equals("mud") || name.equals("soul_sand")
+                || thinBarrier(name) || name.endsWith("_chain") || name.endsWith("_wall")
+                || name.equals("mud") || name.equals("soul_sand")
                 || name.equals("dandelion") || name.equals("poppy") || name.equals("wheat")
                 || name.equals("carrots") || name.equals("potatoes") || name.equals("beetroot")
                 || name.equals("short_grass") || name.equals("tall_grass")

@@ -76,6 +76,8 @@ public final class WorldLight {
     private static int opacity(BlockState state) {
         String id = state.identifier();
         if (id.equals("minecraft:tinted_glass")) return MAX_LIGHT;
+        if (id.endsWith("_wall") || id.endsWith("_bars") || id.endsWith("_chain")
+                || id.endsWith("copper_grate") || id.equals("minecraft:mangrove_roots")) return 0;
         if (id.endsWith("_door") || id.endsWith("trapdoor")) {
             return Boolean.TRUE.equals(state.properties().get("open_bit")) ? 0 : MAX_LIGHT;
         }

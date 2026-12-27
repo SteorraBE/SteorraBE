@@ -311,6 +311,7 @@ public final class BuildingStorage {
             }
             return;
         }
+        if (identifier.equals("minecraft:reinforced_deepslate")) return;
         if (tool.count() > 0 && EnchantmentRegistry.level(tool, "silk_touch") > 0
                 && ItemRegistry.materialIndex(identifier) >= 0) {
             dropMaterial(change.position(), identifier, 1);
@@ -386,7 +387,7 @@ public final class BuildingStorage {
             case "minecraft:short_grass" -> WheatFarming.SEEDS;
             case "minecraft:deadbush" -> "minecraft:stick";
             case "minecraft:glass", "minecraft:ice", "minecraft:packed_ice", "minecraft:blue_ice" -> "";
-            default -> identifier.endsWith("_stained_glass") ? "" : identifier;
+            default -> identifier.endsWith("_stained_glass") || identifier.endsWith("glass_pane") ? "" : identifier;
         };
         dropMaterial(change.position(), material, count);
     }
@@ -746,6 +747,7 @@ public final class BuildingStorage {
     }
 
     private void onBlockChange(BlockChange change) {
+        BlockConnections.changed(change);
         BlockAttachments.supportChanged(change);
         String oldId = change.oldState().identifier();
         String newId = change.newState().identifier();
