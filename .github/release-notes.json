@@ -1,0 +1,12 @@
+{
+  "16f7f36": ["Gameplay", "Simulate item tosses, gravity and collisions"],
+  "b9a47a1": ["Gameplay", "Align view distance with chunk limits"],
+  "a3bc043": ["Gameplay", "World engine: Batch up to 16 chunk saves per region", "Item drops now have physics, and view distance respects chunk limits."],
+  "7b7e920": ["Networking and login", "Update Bedrock authentication"],
+  "2ca56a5": ["Networking and login", "Add RakNet cookie verification and ACK batching"],
+  "7f108da": ["Networking and login", "Set and document offline limits"],
+  "3be735d": ["Internal", "Split Bedrock session handlers and add lifecycle tests"],
+  "c98a006": ["Internal", "Keep the running Windows server JAR separate from Maven rebuilds"],
+  "8274b7d": ["Internal", "Stage Windows updates with rollback and add release previews"],
+  "cc35296": ["Gameplay", "Let plugins create, save and unload persistent worlds through API 1.2", "Plugins can now manage persistent worlds through API 1.2, and Windows updates support rollback."]
+}

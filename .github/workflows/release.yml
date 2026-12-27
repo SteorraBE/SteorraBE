@@ -80,53 +80,7 @@ jobs:
       - name: Generate changelog
         working-directory: .
         run: |
-          VERSION="${{ steps.version.outputs.version }}"
-
-          PREVIOUS_TAG=$(git describe --tags --abbrev=0 --match "v[0-9]*" || true)
-
-          echo "Previous release: ${PREVIOUS_TAG:-none}"
-
-          {
-            echo "# Steorra v${VERSION}"
-            echo
-            echo "## Changes"
-            echo
-
-            if [[ -n "$PREVIOUS_TAG" ]]; then
-
-              git log \
-                "${PREVIOUS_TAG}..HEAD" \
-                --pretty=format:"- %s (%h)"
-
-            else
-
-              git log \
-                --pretty=format:"- %s (%h)"
-
-            fi
-
-            echo
-            echo
-            echo "## Downloads"
-            echo
-            echo "- \`steorra-${VERSION}.jar\`"
-
-            echo "- steorra-${VERSION}-windows.zip (JDK 21 launcher and server)"
-            echo "- steorra-${VERSION}-plugin-api.jar"
-
-            if [[ -f "steorra/release/steorra-${VERSION}-sources.jar" ]]; then
-              echo "- \`steorra-${VERSION}-sources.jar\`"
-            fi
-
-            if [[ -f "steorra/release/steorra-${VERSION}-javadoc.jar" ]]; then
-              echo "- \`steorra-${VERSION}-javadoc.jar\`"
-            fi
-
-          } > steorra/release/CHANGELOG.md
-
-          echo
-          echo "Generated CHANGELOG:"
-          echo "==================="
+          python3 .github/changelog.py > steorra/release/CHANGELOG.md
           cat steorra/release/CHANGELOG.md
 
       - name: Save dry-run build
