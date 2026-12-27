@@ -10,7 +10,7 @@ Completed locally. See [Phase 1 results and operating instructions](phase-1-foun
 
 - [x] Build v0.1.19 with its pinned Network revision. Start an isolated copy with MultiWorld and a copy of the world data. Keep the original server available.
 - [x] Exercise start.bat with a clean package, a staged update, a missing JAR and a restart. Keep the last working JAR until the replacement passes startup checks.
-- [x] Change the release workflow to support an explicit minor release and release candidates. The current push-to-main workflow always increments the patch, even on snapshot versions. Verify the proposed tag, Maven version, launcher and release assets agree in a dry run. A normal push today would select v0.1.20.
+- [x] Change the release workflow to support an explicit minor release and release candidates. Verify the proposed tag, Maven version, launcher and release assets agree in a dry run. The release target was subsequently changed to v1.2.0.
 - [x] Record separate timings for create, save and travel under a repeatable workload.
 
 **Done when** a clean Windows installation can start, update, restart and roll back without editing filenames or launching Java by hand. No public release is needed to verify the version calculation.
@@ -47,7 +47,7 @@ Implemented and checked locally with simulated sessions. See [travel, verificati
 - [x] Run identical v0.1.19 and v0.2.0 candidate workloads on the same hardware with fixed seeds, JVM settings, view distance and player routes. Include fresh terrain, warm chunks, travel bursts and recovery after players leave.
 - [ ] Proposed release targets for the two-hour 100-player run are at least 19.8 average TPS and p99 under 50 ms per tick. Report worst ticks separately. Require queues to drain after load, no persistent growth in retained chunks or post-GC heap across repeated cycles, and zero lost or duplicated items.
 - [x] Package matching server and API artifacts, migration notes, a world lifecycle example and updated docs. Verify MultiWorld 1.0.0 and the API 1.2 port separately.
-- [ ] Review the completed soak before tagging and publishing v0.2.0.
+- [ ] Review the completed soak before pushing the v1.2.0 release.
 
 ## Scope boundaries
 

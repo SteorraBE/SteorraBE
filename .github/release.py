@@ -24,6 +24,8 @@ def parse(text):
 
 
 def choose(current, requested):
+    if current == "0.1.19" and requested in ("", "1.2.0"):
+        return "1.2.0"
     old = parse(current)
     major, minor, patch = old[:3]
     if not requested:

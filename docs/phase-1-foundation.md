@@ -14,9 +14,9 @@ Keep the installation on a filesystem that supports atomic replacement. Avoid re
 
 ## Release controls
 
-A stable push to main still advances the patch number unless the head commit contains `[skip release]`. In GitHub Actions select **Steorra Release**, **Run workflow**, branch **main**. Enter a version without the v prefix. Leave **dry_run** selected to build the server, plugin API and Windows bundle without pushing a commit, tag, release or package. Review those artifacts before running again with dry run cleared.
+The next qualifying main push from 0.1.19 targets 1.2.0. Later stable pushes resume patch increments starting with 1.2.1. A head commit containing `[skip release]` skips automatic releases. In GitHub Actions select **Steorra Release**, **Run workflow**, branch **main**. Enter a version without the v prefix. Leave **dry_run** selected to build the server, plugin API and Windows bundle without pushing a commit, tag, release or package. Review those artifacts before running again with dry run cleared.
 
-From 0.1.19 choose 0.1.20 for a patch or 0.2.0 for a minor release. For prereleases, use increasing versions such as 0.2.0-alpha.1, 0.2.0-beta.1 and 0.2.0-rc.1. Once on a prerelease, ordinary pushes produce previews. Dispatch the next prerelease or the matching stable version explicitly. The workflow pushes the version commit and tag together. Publishing GitHub Releases and Packages happens separately after that push.
+Use 1.2.0 to preview the next automatic release. For subsequent prereleases, use increasing versions such as 1.3.0-alpha.1, 1.3.0-beta.1 and 1.3.0-rc.1. Once on a prerelease, ordinary pushes produce previews. Dispatch the next prerelease or the matching stable version explicitly. The workflow pushes the version commit and tag together. Publishing GitHub Releases and Packages happens separately after that push.
 
 Run `python .github/release.py --version 0.2.0-alpha.1` locally to check a proposed version without editing files. The workflow's `--prepare` option modifies Maven, launcher and plugin references in its checkout.
 
