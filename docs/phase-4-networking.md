@@ -13,6 +13,8 @@ network:
   queue-timeout-seconds: 15
   packets-per-second: 300
   datagrams-per-ip-second: 2000
+  offline-packets-per-bucket-second: 32
+  offline-packets-global-second: 512
   connections-per-ip-minute: 30
   protocol: 2259
 ```
@@ -40,7 +42,9 @@ The queue is first-in, first-out. The client stays on its loading screen until a
 | login-queue-size | 0–1024 | Shared waiting slots |
 | queue-timeout-seconds | 1–120 | Maximum queue wait checked on transport maintenance |
 | packets-per-second | 30–10000 | Decoded game packets per session |
-| datagrams-per-ip-second | 100–100000 | RakNet UDP datagrams per IP |
+| datagrams-per-ip-second | 100–100000 | Connected RakNet UDP datagrams per IP |
+| offline-packets-per-bucket-second | 1–256 | Offline requests in one shared address bucket |
+| offline-packets-global-second | 1–100000 | Offline requests across all buckets |
 | connections-per-ip-minute | 1–10000 | RakNet session opens and NetherNet channel activations per IP |
 | protocol | 2259 | Bedrock 1.26.70 codec |
 
@@ -48,7 +52,9 @@ The configured protocol must match the installed codec. Both network negotiation
 
 ## Traffic and gameplay
 
-Rate limits use refillable budgets. Several players sharing one IP also share its connection and datagram budgets. Excess UDP traffic is dropped. Malformed batches and excessive decoded traffic can disconnect a client. The server bounds packet size, inflated bytes, authentication work, partial messages, ordered frames and inventory transaction frequency.
+RakNet server-list pings and both opening requests share two rolling one-second limits. The defaults allow 32 requests per address bucket and 512 across the server. Addresses hash into 1,024 fixed buckets, so unrelated clients can share a limit. Excess requests are silently dropped before a reply or session allocation. Each admitted request counts even if it later fails validation. A busy server list can delay new joins. Check discovery and connection retries during peak traffic before adjusting these settings.
+
+Connected traffic uses refillable budgets. Several players sharing one IP also share its connection and datagram budgets. Excess UDP traffic is dropped. Malformed batches and excessive decoded traffic can disconnect a client. The server bounds packet size, inflated bytes, authentication work, partial messages, ordered frames and inventory transaction frequency.
 
 Each session can process a burst of 80 inventory transactions (0x1E), with an allowance that refills at 80 per second. Steorra drops excess actions before applying them. A pending correction sends the authoritative inventory on drag stop or the next eligible player tick. These corrections share a budget of two per second. [Cursor drag messages](https://github.com/axolotl-pm/BedrockProtocol/blob/master/src/types/inventory/CursorItemDragState.php) (0x166) mark the start and end of a drag and cannot transfer items by themselves. The general packet and byte limits still apply.
 

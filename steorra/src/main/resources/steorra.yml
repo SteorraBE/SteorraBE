@@ -10,6 +10,8 @@ network:
   queue-timeout-seconds: 15
   packets-per-second: 300
   datagrams-per-ip-second: 2000
+  offline-packets-per-bucket-second: 32
+  offline-packets-global-second: 512
   connections-per-ip-minute: 30
   protocol: 2259
 nethernet:
