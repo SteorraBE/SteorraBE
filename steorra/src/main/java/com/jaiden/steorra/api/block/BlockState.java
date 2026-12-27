@@ -9,18 +9,18 @@ import java.util.Objects;
 public final class BlockState {
     private final BlockType type;
     private final List<Object> values;
-    private final Map<String, Object> propertyValues;
+    private volatile Map<String, Object> propertyValues;
+    private final int hash;
     private final int localIndex;
 
     BlockState(BlockType type, List<Object> values, int localIndex) {
         this.type = Objects.requireNonNull(type, "type");
         this.values = List.copyOf(values);
-        LinkedHashMap<String, Object> mappedValues = new LinkedHashMap<>();
-        List<BlockProperty<?>> properties = type.properties();
-        for (int index = 0; index < properties.size(); index++) {
-            mappedValues.put(properties.get(index).name(), this.values.get(index));
+        int result = 31 * type.identifier().hashCode();
+        for (int i = 0; i < values.size(); i++) {
+            result += type.properties().get(i).name().hashCode() ^ this.values.get(i).hashCode();
         }
-        this.propertyValues = Collections.unmodifiableMap(mappedValues);
+        this.hash = result;
         this.localIndex = localIndex;
     }
 
@@ -46,19 +46,29 @@ public final class BlockState {
     }
 
     public Map<String, Object> properties() {
-        return propertyValues;
+        Map<String, Object> cached = propertyValues;
+        if (cached != null) return cached;
+        if (values.isEmpty()) return Map.of();
+        var mapped = new LinkedHashMap<String, Object>();
+        for (int i = 0; i < values.size(); i++) {
+            mapped.put(type.properties().get(i).name(), values.get(i));
+        }
+        cached = Collections.unmodifiableMap(mapped);
+        propertyValues = cached;
+        return cached;
     }
 
     List<Object> rawValues() { return values; }
 
     @Override public boolean equals(Object other) {
-        return other instanceof BlockState state
-                && identifier().equals(state.identifier())
-                && propertyValues.equals(state.propertyValues);
+        if (this == other) return true;
+        if (!(other instanceof BlockState state) || hash != state.hash) return false;
+        if (type == state.type) return localIndex == state.localIndex;
+        return identifier().equals(state.identifier()) && properties().equals(state.properties());
     }
 
     @Override public int hashCode() {
-        return 31 * identifier().hashCode() + propertyValues.hashCode();
+        return hash;
     }
 
     @Override public String toString() {

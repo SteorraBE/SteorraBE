@@ -11,6 +11,7 @@ import java.util.Objects;
 import java.util.Set;
 
 public final class BlockProperty<T> {
+    private static final java.util.regex.Pattern VALID_NAME = java.util.regex.Pattern.compile("[a-z0-9_.:/-]+");
     private final String name;
     private final Class<T> valueType;
     private final T defaultValue;
@@ -84,7 +85,7 @@ public final class BlockProperty<T> {
 
     private static String validateName(String name) {
         Objects.requireNonNull(name, "name");
-        if (name.isBlank() || !name.matches("[a-z0-9_.:/-]+")) {
+        if (name.isBlank() || !VALID_NAME.matcher(name).matches()) {
             throw new IllegalArgumentException("Invalid block property name '" + name + "'");
         }
         return name;

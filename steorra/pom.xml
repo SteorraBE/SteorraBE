@@ -158,6 +158,17 @@
                 <groupId>org.codehaus.mojo</groupId>
                 <artifactId>exec-maven-plugin</artifactId>
                 <version>3.5.0</version>
+                <executions>
+                    <execution>
+                        <id>compile-bedrock-palette</id>
+                        <phase>process-classes</phase>
+                        <goals><goal>java</goal></goals>
+                        <configuration>
+                            <mainClass>com.jaiden.steorra.core.network.bedrock.registry.CompiledPalette</mainClass>
+                            <arguments><argument>${project.build.outputDirectory}</argument></arguments>
+                        </configuration>
+                    </execution>
+                </executions>
                 <configuration>
                     <mainClass>com.jaiden.steorra.Main</mainClass>
                 </configuration>

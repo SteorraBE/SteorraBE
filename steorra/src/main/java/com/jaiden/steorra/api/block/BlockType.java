@@ -11,6 +11,7 @@ import java.util.Objects;
 public final class BlockType {
     private static final int MAX_STATES_PER_TYPE = 65_536;
 
+    private static final java.util.regex.Pattern VALID_NAME = java.util.regex.Pattern.compile("[a-z0-9_.-]+:[a-z0-9_./-]+");
     private final String identifier;
     private final List<BlockProperty<?>> properties;
     private final Map<String, Integer> propertyIndices;
@@ -18,7 +19,7 @@ public final class BlockType {
     private final Map<List<Object>, BlockState> statesByValues;
     private final BlockState defaultState;
 
-    private BlockType(Builder builder) {
+    private BlockType(Builder builder, int[][] indexedStates) {
         this.identifier = validateIdentifier(builder.identifier);
         this.properties = List.copyOf(builder.properties);
         LinkedHashMap<String, Integer> indices = new LinkedHashMap<>();
@@ -29,14 +30,15 @@ public final class BlockType {
         }
         this.propertyIndices = Collections.unmodifiableMap(indices);
 
-        List<List<Object>> stateValues = builder.validStates.isEmpty()
-                ? enumerateCartesian(properties)
-                : validateExplicitStates(builder.validStates);
+        List<List<Object>> stateValues;
+        if (indexedStates != null) stateValues = decodeIndices(indexedStates);
+        else if (builder.validStates.isEmpty()) stateValues = enumerateCartesian(properties);
+        else stateValues = validateExplicitStates(builder.validStates);
         if (stateValues.isEmpty()) throw new IllegalArgumentException("Block type has no states: " + identifier);
         if (stateValues.size() > MAX_STATES_PER_TYPE) throw new IllegalArgumentException("Block type has too many states: " + identifier);
 
         ArrayList<BlockState> builtStates = new ArrayList<>(stateValues.size());
-        HashMap<List<Object>, BlockState> byValues = new HashMap<>();
+        HashMap<List<Object>, BlockState> byValues = HashMap.newHashMap(stateValues.size());
         for (int index = 0; index < stateValues.size(); index++) {
             List<Object> values = List.copyOf(stateValues.get(index));
             BlockState state = new BlockState(this, values, index);
@@ -44,7 +46,7 @@ public final class BlockType {
             builtStates.add(state);
         }
         this.states = List.copyOf(builtStates);
-        this.statesByValues = Map.copyOf(byValues);
+        this.statesByValues = Collections.unmodifiableMap(byValues);
 
         List<Object> defaultValues = builder.defaultValues == null ? defaultValues(properties) : valuesFor(builder.defaultValues);
         BlockState resolvedDefault = statesByValues.get(defaultValues);
@@ -97,6 +99,18 @@ public final class BlockType {
         return List.copyOf(result);
     }
 
+    private List<List<Object>> decodeIndices(int[][] rows) {
+        if (rows.length > MAX_STATES_PER_TYPE) throw new IllegalArgumentException("Too many states for " + identifier);
+        var result = new ArrayList<List<Object>>(rows.length);
+        for (int[] row : rows) {
+            if (row.length != properties.size()) throw new IllegalArgumentException("Wrong property count for " + identifier);
+            Object[] values = new Object[row.length];
+            for (int i = 0; i < row.length; i++) values[i] = properties.get(i).allowedValues().get(row[i]);
+            result.add(List.of(values));
+        }
+        return result;
+    }
+
     private List<List<Object>> validateExplicitStates(List<Map<String, ?>> validStates) {
         ArrayList<List<Object>> result = new ArrayList<>(validStates.size());
         for (Map<String, ?> state : validStates) result.add(valuesFor(state));
@@ -128,7 +142,7 @@ public final class BlockType {
 
     private static String validateIdentifier(String identifier) {
         Objects.requireNonNull(identifier, "identifier");
-        if (!identifier.matches("[a-z0-9_.-]+:[a-z0-9_./-]+")) throw new IllegalArgumentException("Invalid namespaced block identifier '" + identifier + "'");
+        if (!VALID_NAME.matcher(identifier).matches()) throw new IllegalArgumentException("Invalid namespaced block identifier '" + identifier + "'");
         return identifier;
     }
 
@@ -143,6 +157,11 @@ public final class BlockType {
 
         public Builder validState(Map<String, ?> values) { validStates.add(Collections.unmodifiableMap(new LinkedHashMap<>(Objects.requireNonNull(values, "values")))); return this; }
         public Builder defaultState(Map<String, ?> values) { defaultValues = Collections.unmodifiableMap(new LinkedHashMap<>(Objects.requireNonNull(values, "values"))); return this; }
-        public BlockType build() { return new BlockType(this); }
+        public BlockType build() { return new BlockType(this, null); }
+
+        public BlockType buildIndexed(int[][] stateIndices) {
+            if (!validStates.isEmpty()) throw new IllegalStateException("Cannot mix explicit and indexed states");
+            return new BlockType(this, Objects.requireNonNull(stateIndices, "stateIndices"));
+        }
     }
 }
