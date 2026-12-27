@@ -1,6 +1,8 @@
 # Phase 7 administration
 
-Stop the old server with `stop` before running [start.bat](../steorra/start.bat). The launcher installs a staged `target/steorra-0.1.16-phase7.jar.next`, prefers the Phase 7 JAR, then tries the packaged JAR and finally the previous Phase 5 JAR. Keep Java 21 or newer available. The previous Phase 5 process must finish saving before Phase 7 starts.
+Run [start.bat](../steorra/start.bat) with Java 21 or newer after Maven finishes packaging. The launcher prefers `target/steorra-0.1.17.jar` and installs a staged update with the same filename plus `.next` before launch. It starts each JVM from a separate copy so rebuilding the target JAR cannot disrupt class loading. The working directory, worlds, plugins and configuration stay in place.
+
+Use `stop` for a clean shutdown or `restart` to pick up the next build. The launcher removes its copy when Java exits. If Windows forcibly terminates the launcher, a `.steorra-run-*` folder may remain. Only remove it after confirming its Java process has stopped. If you run Java directly, use a separate copy of the packaged JAR or stop the server before rebuilding.
 
 ## Settings
 

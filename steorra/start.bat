@@ -20,12 +20,32 @@ if not exist "%serverJar%" (
     echo Missing server JAR. Run ..\mvnw.cmd -f pom.xml package from this folder.
     goto failed
 )
-echo Starting %serverJar% with Java %feature%
-"%javaExe%" -jar "%serverJar%"
+set "runDir=.steorra-run-%RANDOM%-%RANDOM%"
+mkdir "%runDir%" || goto failed
+for %%J in ("%serverJar%") do set "runtimeJar=%runDir%\%%~nxJ"
+copy /B /Y "%serverJar%" "%runtimeJar%" >nul || goto copyError
+where jar.exe >nul 2>&1
+if not errorlevel 1 (
+    jar.exe tf "%runtimeJar%" io/netty/util/concurrent/DefaultPromise.class | findstr /L /X /C:"io/netty/util/concurrent/DefaultPromise.class" >nul
+    if errorlevel 1 goto copyError
+)
+echo Starting %serverJar% with Java %feature% from an isolated runtime copy
+"%javaExe%" -jar "%runtimeJar%"
 set "result=%errorlevel%"
+call :cleanup
 if "%result%"=="42" goto launch
 if not "%result%"=="0" pause
 exit /b %result%
+
+:copyError
+echo Cannot stage %serverJar%. Check disk space and wait for Maven packaging to finish.
+call :cleanup
+goto failed
+
+:cleanup
+if exist "%runtimeJar%" del /Q "%runtimeJar%"
+rmdir "%runDir%"
+exit /b 0
 
 :install
 if not exist "%~1.next" exit /b 0
