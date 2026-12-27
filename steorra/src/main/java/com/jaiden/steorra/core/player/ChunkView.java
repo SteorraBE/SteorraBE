@@ -11,12 +11,13 @@ import java.util.Set;
 import java.util.function.Predicate;
 
 public final class ChunkView {
+    public static final int MAX_RADIUS = 32;
     private final Set<ChunkPos> visible = new HashSet<>();
     private final ArrayDeque<ChunkPos> pending = new ArrayDeque<>();
 
     public List<ChunkPos> update(int centerX, int centerZ, int radius, double forwardX, double forwardZ) {
-        if (radius < 1 || radius > 32) {
-            throw new IllegalArgumentException("radius outside [1,32]");
+        if (radius < 1 || radius > MAX_RADIUS) {
+            throw new IllegalArgumentException("radius outside [1," + MAX_RADIUS + "]");
         }
         List<ChunkPos> removed = visible.stream().filter(position -> distance(position, centerX, centerZ) > radius).toList();
         removed.forEach(visible::remove);

@@ -3,6 +3,7 @@ package com.jaiden.steorra.core;
 import com.jaiden.steorra.core.gameplay.CombatSettings;
 import com.jaiden.steorra.core.admin.*;
 import com.jaiden.steorra.core.world.ServerBackup;
+import com.jaiden.steorra.core.player.ChunkView;
 import com.jaiden.steorra.core.player.PlayerDataStore;
 import java.util.concurrent.CountDownLatch;
 
@@ -247,7 +248,7 @@ public class Server {
                 netherNetWebRtcPort = intValue(netherNet.get("webrtc-port"), 19133);
                 netherNetAdvertisedAddress = stringValue(netherNet.get("advertised-address"), "");
             }
-            maxChunkRadius = clamp(intValue(config.get("view-distance"), 4), 1, 64);
+            maxChunkRadius = clamp(intValue(config.get("view-distance"), 4), 1, ChunkView.MAX_RADIUS);
 
             Object worldValue = config.get("world");
             if (worldValue instanceof Map<?, ?> world) {

@@ -6,7 +6,9 @@ import com.jaiden.steorra.api.world.World;
 import com.jaiden.steorra.api.world.WorldSettings;
 import com.jaiden.steorra.core.network.bedrock.packet.BedrockForms;
 import com.jaiden.steorra.core.network.bedrock.packet.BedrockInventory;
+import com.jaiden.steorra.core.network.bedrock.packet.RequestChunkRadiusPacket;
 import com.jaiden.steorra.core.network.bedrock.registry.BedrockVanillaBlockData;
+import com.jaiden.steorra.core.network.bedrock.world.BedrockChunkPreparation.PreparedChunk;
 import com.jaiden.steorra.core.player.SteorraPlayer;
 import com.jaiden.steorra.core.world.MemoryWorldProvider;
 import io.netty.buffer.Unpooled;
@@ -96,6 +98,46 @@ class BedrockSessionTest {
             session.close();
             assertEquals(OptionalInt.empty(), pending.getNow(null));
         }
+    }
+
+    @Test
+    void joiningAlwaysNegotiatesRadiusAndSliderChangesOnlyRebuildWhenNeeded() {
+        var data = BedrockVanillaBlockData.load();
+        var settings = WorldSettings.overworld("radius", 1L, 1, new BlockPosition(0, 64, 0));
+        try (var world = new World(settings, data.blockStates(), new MemoryWorldProvider(), (context, chunk) -> {})) {
+            session.handleBatch(settings(BedrockProtocol.PROTOCOL_VERSION));
+            session.player = new SteorraPlayer(UUID.randomUUID(), "Player", "", transport.remoteAddress(), 1, 1, world);
+            session.attachWorld(world);
+            var chunks = session.chunks;
+            transport.sent.clear();
+            chunks.applyChunkRadius(new RequestChunkRadiusPacket(72, 28), world, 4, true);
+            assertEquals(2, transport.sent.size());
+            assertEquals(81, pendingCount(chunks));
+            session.enterPlay();
+            transport.sent.clear();
+            var first = chunks.chunkView.next();
+            var pending = new CompletableFuture<PreparedChunk>();
+            chunks.preparingChunks.put(first, pending);
+            for (int distance = 4; distance <= 72; distance++) {
+                chunks.applyChunkRadius(new RequestChunkRadiusPacket(distance, 28), world, 4, false);
+            }
+            assertTrue(transport.sent.isEmpty());
+            assertSame(pending, chunks.preparingChunks.get(first));
+            chunks.applyChunkRadius(new RequestChunkRadiusPacket(2, 28), world, 4, false);
+            assertEquals(25, pendingCount(chunks));
+            chunks.applyChunkRadius(new RequestChunkRadiusPacket(72, 28), world, 4, false);
+            assertEquals(81, pendingCount(chunks));
+            chunks.applyChunkRadius(new RequestChunkRadiusPacket(72, 3), world, 4, false);
+            assertEquals(49, pendingCount(chunks));
+            assertEquals(6, transport.sent.size());
+            session.close();
+        }
+    }
+
+    private static int pendingCount(SessionChunks chunks) {
+        var pending = new ArrayList<>();
+        chunks.chunkView.visitPending(100, pending::add);
+        return pending.size();
     }
 
     private static byte[] settings(int version) {
