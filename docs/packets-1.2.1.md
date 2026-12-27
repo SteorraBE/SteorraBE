@@ -1,0 +1,24 @@
+# Bedrock packet changes in 1.2.1
+
+This patch targets [Bedrock protocol 2259](https://github.com/Mojang/bedrock-protocol-docs/tree/v1.26.70/json).
+
+| Packet | Behavior |
+| --- | --- |
+| 0x22 BlockPickRequest | Checks reach, sent chunks, inventory state and block mapping. Selects or moves an owned stack. Creative players may also pick a plain block if there is room. Block entity data is never copied. |
+| 0xB8 RequestAbility | Accepts boolean flight toggles in creative. Survival and adventure remain grounded. Spectator flight stays enabled. |
+| 0x24 PlayerAction and 0x90 PlayerAuthInput | Apply the same flight checks for start and stop actions. |
+| 0x133 SetPlayerInventoryOptions | Retains inventory tabs, filtering and layout for the current session. Reconnecting resets these preferences. |
+| 0x8A Emote | Checks the actor and duration. Rebuilds the sender identity and flags before relaying to viewers tracking the player in the same world. |
+| 0x98 EmoteList | Stores up to six equipped UUIDs and supplies them to new viewers when the player becomes visible. |
+| 0x73 NetworkStackLatency | Replies to flagged requests during play with the same timestamp and the flag cleared. Limits replies to four per second. |
+
+The server ignores inbound MovePlayer, UpdateBlock, LevelEvent, SetActorMotion, SetActorLink, SetHealth, SetSpawnPosition and ChangeDimension. Movement comes from PlayerAuthInput. Unknown packet IDs still use the rate-limited diagnostic log.
+
+## Bedrock client checklist
+
+ClientPacketTest exercises packet bytes and simulated sessions. Use real clients to check presentation and input behavior.
+
+1. Pick a block in survival with and without a matching stack. Check the total after reconnecting. Try a full inventory in creative.
+2. Double-tap jump in creative, stop flying and switch to survival. Verify the client follows the mode change.
+3. Change inventory tabs and filters, close the inventory and reopen it.
+4. Equip and play an emote with a second player nearby. Repeat after the viewer comes back into range and after the viewer moves to another world.
