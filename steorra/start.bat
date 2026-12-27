@@ -10,7 +10,7 @@ if not defined feature goto javaError
 if %feature% LSS 21 goto javaError
 
 :launch
-set "serverJar=target\steorra-0.1.17.jar"
+set "serverJar=target\steorra-0.1.18.jar"
 if not exist "%serverJar%" if not exist "%serverJar%.next" set "serverJar=target\steorra-0.1.16-phase8.jar"
 if not exist "%serverJar%" if not exist "%serverJar%.next" set "serverJar=target\steorra-0.1.16.jar"
 if not exist "%serverJar%" if not exist "%serverJar%.next" set "serverJar=target\steorra-0.1.16-phase7.jar"
