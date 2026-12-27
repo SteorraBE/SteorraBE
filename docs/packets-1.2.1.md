@@ -13,9 +13,17 @@ This patch targets [Bedrock protocol 2259](https://github.com/Mojang/bedrock-pro
 | 0x16C PlayerToggleArmorVisibilityRequest | Changes the armor rendering flag for the player and their viewers. Equipment and protection stay unchanged. |
 | 0x15F SetPlayerFurnaceOptions | Restores the recipe tab, filter and layout when a regular furnace reopens in this session. Other furnace types are ignored. |
 | 0xB0 PlayerStartItemCooldown | Starts a 20-tick ender pearl cooldown after a successful launch. The server enforces it across hotbar slots. |
+| 0x5D PlayerSkin and 0x3F PlayerList | Login and live changes support classic 64x32, 64x64 and 128x128 RGBA skins. Steorra generates the skin ID and chooses standard wide or slim geometry. Unsupported persona models use the fallback skin. Custom geometry, capes and animations are omitted. |
+| 0x7B LevelSoundEvent | Relays nearby player steps, jumps, swimming, attack sounds and eating during consumption. The server sets the location and identity. Global sounds, targeted effects and unrelated sound names are ignored. |
+| 0x1E InventoryTransaction and 0x21 Interact | Checks the current hand, visibility, world, reach and line of sight before player or mob use. Custom NPC opens and entity use reach PlayerInteractEntityEvent. |
+| 0x93 ItemStackRequest, 0x94 ItemStackResponse and 0x90 PlayerAuthInput | Take, place, swap and drop use the normal transaction checks for the inventory, hotbar and cursor. Each request commits as a unit. Rejected changes trigger a rate-limited inventory correction. |
 | 0x73 NetworkStackLatency | Replies to flagged requests during play with the same timestamp and the flag cleared. Limits replies to four per second. |
 
 The server ignores inbound MovePlayer, UpdateBlock, LevelEvent, SetActorMotion, SetActorLink, SetHealth, SetSpawnPosition and ChangeDimension. Movement comes from PlayerAuthInput. Unknown packet IDs still use the rate-limited diagnostic log.
+
+### Inventory compatibility
+
+StartGame continues to advertise legacy inventory transactions. Stack requests are an additional compatibility path for stacks with no assigned network ID. Nonzero stack IDs, dynamic containers, crafting and creative creation requests are rejected. Crafting and container work continue through the existing transaction path. Unknown action layouts cannot safely be skipped inside a packet, so the server discards that packet and returns an error for the unsupported request.
 
 ## Bedrock client checklist
 
@@ -28,3 +36,7 @@ ClientPacketTest exercises packet bytes and simulated sessions. Use real clients
 5. Toggle armor visibility near a second player. Check both views and confirm the gear stays equipped.
 6. Reopen a furnace after changing its filter and recipe tab.
 7. Throw an ender pearl and immediately try another stack. Check the cooldown overlay and item count.
+8. Join with two classic skins, change one during play and reconnect the viewer. Check slim arms and fallback behavior.
+9. Swing and jump near another player, then repeat outside their view.
+10. Feed a visible mob and repeat behind a wall. Cancel the interaction in a plugin and verify the food count.
+11. Split a stack, swap hotbar slots, drop part of a stack and reconnect. Check both the inventory and the world drop.

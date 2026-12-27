@@ -251,4 +251,209 @@ class ClientPacketTest {
             viewer.close();
         }
     }
+
+    @Test
+    void stackTransfersUseServerContentsAndRejectReplays() {
+        var stack = new BuildingInventory.Stack(ItemRegistry.materialIndex("minecraft:stone"), 12);
+        session.player.setActiveInventory(BuildingInventory.empty().withSlot(0, stack));
+        int[] take = {1, 1, 1, 0, 0, 5, 12, 0, 0, 0, 0, 0, 0, 59, 0, 0, 0, 0, 0, 0, 0, -1, -1, -1, -1};
+        receive(0x93, take);
+        assertEquals(7, session.player.heldItem().count());
+        assertEquals(5, session.player.activeInventory().cursor().count());
+        var ok = new StackPackets.Responses(List.of(new StackPackets.Result(-1, true)));
+        assertArrayEquals(BedrockBatch.encode(ok, true), transport.sent.getLast());
+        transport.sent.clear();
+        receive(0x93, take);
+        assertEquals(7, session.player.heldItem().count());
+        assertArrayEquals(BedrockBatch.encode(new StackPackets.Responses(List.of(
+                new StackPackets.Result(-1, false))), true), transport.sent.getFirst());
+        receive(0x93, 1, 3, 1, 1, 1, 5, 59, 0, 0, 0, 0, 0, 0, 12, 0, 9, 0, 0, 0, 0, 0, -1, -1, -1, -1);
+        assertEquals(5, session.player.activeInventory().slots().get(9).count());
+        assertEquals(0, session.player.activeInventory().cursor().count());
+        receive(0x93, 1, 5, 1, 2, 2, 12, 0, 9, 0, 0, 0, 0, 28, 0, 0, 0, 0, 0, 0, 0, -1, -1, -1, -1);
+        assertEquals(5, session.player.heldItem().count());
+        assertEquals(7, session.player.activeInventory().slots().get(9).count());
+    }
+
+    @Test
+    void stackRequestRollsBackAllActionsAndRejectsUnknownIds() {
+        var stack = new BuildingInventory.Stack(ItemRegistry.materialIndex("minecraft:stone"), 12);
+        var before = BuildingInventory.empty().withSlot(0, stack);
+        session.player.setActiveInventory(before);
+        receive(0x93, 1, 1, 2, 0, 0, 5, 12, 0, 0, 0, 0, 0, 0, 59, 0, 0, 0, 0, 0, 0,
+                1, 1, 6, 59, 0, 0, 0, 0, 0, 0, 12, 0, 3, 0, 0, 0, 0, 0, -1, -1, -1, -1);
+        assertEquals(before, session.player.activeInventory());
+        receive(0x93, 1, 3, 1, 0, 0, 1, 12, 0, 0, 99, 0, 0, 0, 59, 0, 0, 0, 0, 0, 0, 0, -1, -1, -1, -1);
+        assertEquals(before, session.player.activeInventory());
+        receive(0x93, 1, 5, 1, 12, 14, 1, 1, 0, -1, -1, -1, -1);
+        assertEquals(before, session.player.activeInventory());
+        assertThrows(IllegalArgumentException.class, () -> receive(0x93, 17));
+        assertThrows(IllegalArgumentException.class, () -> receive(0x93, 1, 1, 33));
+        assertThrows(IllegalArgumentException.class, () -> receive(0x93, 1, 1, 1, 0, 0));
+    }
+
+    @Test
+    void embeddedStackRequestPreservesMovementFields() {
+        var action = new StackPackets.Action(0, 1, new StackPackets.Slot(12, 0, 0), new StackPackets.Slot(59, 0, 0));
+        var request = new StackPackets.Request(-1, List.of(action));
+        var input = new PlayerAuthInputPacket(0, 0, 8.5F, 64 + BedrockProtocol.PLAYER_POSITION_OFFSET, 8.5F,
+                0, 0, 0, List.of(36), 1, 0, 0, 0, 0, 2, 0, 0, 0, List.of(), null, null,
+                0, 0, 0, 0, 1, 0, 0, null, request);
+        var buf = BedrockPacketCodec.encode(input);
+        try {
+            assertEquals(input, BedrockPacketCodec.decode(0x90, buf));
+        } finally {
+            buf.release();
+        }
+        var stack = new BuildingInventory.Stack(ItemRegistry.materialIndex("minecraft:stone"), 2);
+        session.player.setActiveInventory(BuildingInventory.empty().withSlot(0, stack));
+        session.handleBatch(BedrockBatch.encode(input, true));
+        assertEquals(1, session.player.activeInventory().cursor().count());
+        assertEquals(2, session.player.inputTick());
+    }
+
+    @Test
+    void classicSkinLoginAndChangeValidateIdentityAndPixels() {
+        byte[] pixels = new byte[64 * 64 * 4];
+        Arrays.fill(pixels, (byte) 255);
+        var data = new java.util.HashMap<String, Object>();
+        data.put("SkinImageWidth", 64);
+        data.put("SkinImageHeight", 64);
+        data.put("SkinData", java.util.Base64.getEncoder().encodeToString(pixels));
+        data.put("ArmSize", "slim");
+        var skin = PlayerSkinPacket.Skin.login(data);
+        assertNotNull(skin);
+        data.put("PersonaSkin", true);
+        assertNull(PlayerSkinPacket.Skin.login(data));
+        data.remove("PersonaSkin");
+        data.put("SkinData", "bad!");
+        assertNull(PlayerSkinPacket.Skin.login(data));
+        session.handleBatch(BedrockBatch.encode(new PlayerSkinPacket(UUID.randomUUID(), skin), true));
+        assertNull(session.client.skin);
+        session.handleBatch(BedrockBatch.encode(new PlayerSkinPacket(session.player.uniqueId(), skin), true));
+        assertNotNull(session.playerSnapshot().entry().skin());
+        var encoded = BedrockPacketCodec.encode(new PlayerListPacket(List.of(session.playerSnapshot().entry()), true));
+        try {
+            assertTrue(ByteBufUtil.hexDump(encoded).contains("ff".repeat(16384)));
+        } finally {
+            encoded.release();
+        }
+    }
+
+    @Test
+    void soundAndEntityPacketsAreBoundToTrackedPlayers() throws ReflectiveOperationException {
+        var bus = new com.jaiden.steorra.api.event.EventBus();
+        var field = BedrockSession.class.getDeclaredField("eventBus");
+        field.setAccessible(true);
+        field.set(session, bus);
+        var interactions = new java.util.ArrayList<com.jaiden.steorra.api.event.PlayerInteractEntityEvent>();
+        bus.register(com.jaiden.steorra.api.event.PlayerInteractEntityEvent.class, event -> {
+            interactions.add(event);
+            event.setCancelled(true);
+        });
+        var tracker = new BedrockPlayerTracker();
+        session.playerTracker = tracker;
+        tracker.join(session, session.playerSnapshot());
+        var other = new BedrockSessionTest.Transport();
+        var viewer = join(other, 2);
+        try {
+            viewer.playerTracker = tracker;
+            tracker.join(viewer, viewer.playerSnapshot());
+            transport.drain();
+            other.drain();
+            other.sent.clear();
+            var pos = new LevelSoundEventPacket.Position(100, 100, 100);
+            for (var sound : List.of(
+                    new LevelSoundEventPacket("attack", pos, 0, "", false, true, 1, null),
+                    new LevelSoundEventPacket("attack", pos, 0, "", false, false, 2, null),
+                    new LevelSoundEventPacket("explode", pos, 0, "", false, false, 1, null),
+                    new LevelSoundEventPacket("attack", pos, 0, "", false, false, 1, pos))) {
+                session.handleBatch(BedrockBatch.encode(sound, true));
+            }
+            other.drain();
+            assertTrue(other.sent.isEmpty());
+            session.handleBatch(BedrockBatch.encode(new LevelSoundEventPacket("attack", pos, 100, "fake", true,
+                    false, -1, null), true));
+            other.drain();
+            var audible = new LevelSoundEventPacket("attack", new LevelSoundEventPacket.Position(8.5F, 64, 8.5F),
+                    -1, "minecraft:player", false, false, 1, null);
+            assertArrayEquals(BedrockBatch.encode(audible, true), other.sent.getFirst());
+            int[] payload = new int[40];
+            payload[2] = 3;
+            payload[4] = 3;
+            receive(0x1e, payload);
+            payload[4] = 2;
+            payload[6] = 2;
+            receive(0x1e, payload);
+            assertTrue(interactions.isEmpty());
+            payload[6] = 0;
+            payload[5] = 4;
+            receive(0x1e, payload);
+            assertEquals(1, interactions.size());
+            assertEquals(2, interactions.getFirst().targetRuntimeId());
+            assertEquals("minecraft:player", interactions.getFirst().entityType());
+            assertEquals("ITEM_INTERACT", interactions.getFirst().action().name());
+            payload[19] = 127;
+            payload[18] = 128;
+            assertThrows(IllegalArgumentException.class, () -> receive(0x1e, payload));
+        } finally {
+            viewer.close();
+        }
+    }
+
+    @Test
+    void stackDropsUseNormalTossAndCancellation() throws ReflectiveOperationException {
+        var bus = new com.jaiden.steorra.api.event.EventBus();
+        var field = BedrockSession.class.getDeclaredField("eventBus");
+        field.setAccessible(true);
+        field.set(session, bus);
+        session.storage = new com.jaiden.steorra.core.gameplay.BuildingStorage(world, null);
+        var stone = new BuildingInventory.Stack(ItemRegistry.materialIndex("minecraft:stone"), 8);
+        session.player.setActiveInventory(BuildingInventory.empty().withSlot(0, stone));
+        receive(0x93, 1, 1, 1, 3, 3, 2, 12, 0, 0, 0, 0, 0, 0, 0, 0, -1, -1, -1, -1);
+        assertEquals(6, session.player.heldItem().count());
+        assertEquals(1, session.storage.drops().size());
+        assertEquals(2, session.storage.drops().getFirst().stack().count());
+        bus.register(com.jaiden.steorra.api.event.PlayerItemDropEvent.class, event -> event.setCancelled(true));
+        receive(0x93, 1, 3, 1, 3, 3, 2, 12, 0, 0, 0, 0, 0, 0, 0, 0, -1, -1, -1, -1);
+        assertEquals(6, session.player.heldItem().count());
+        assertEquals(1, session.storage.drops().size());
+    }
+
+    @Test
+    void skinChangesReachRosterAndDistantPlayersCannotBeUsed() throws ReflectiveOperationException {
+        var bus = new com.jaiden.steorra.api.event.EventBus();
+        var field = BedrockSession.class.getDeclaredField("eventBus");
+        field.setAccessible(true);
+        field.set(session, bus);
+        var calls = new java.util.concurrent.atomic.AtomicInteger();
+        bus.register(com.jaiden.steorra.api.event.PlayerInteractEntityEvent.class, event -> calls.incrementAndGet());
+        var tracker = new BedrockPlayerTracker();
+        session.playerTracker = tracker;
+        tracker.join(session, session.playerSnapshot());
+        var other = new BedrockSessionTest.Transport();
+        var viewer = join(other, 2);
+        try {
+            viewer.player.updateInput(0.5F, 64 + BedrockProtocol.PLAYER_POSITION_OFFSET, 8.5F, 0, 0, 0, true, 2);
+            viewer.playerTracker = tracker;
+            tracker.join(viewer, viewer.playerSnapshot());
+            transport.drain();
+            other.drain();
+            assertTrue(session.tracking.playerView.sees(2));
+            session.combat.interact(new BedrockInventory.ActorUse(2, 0, 0, 0));
+            assertEquals(0, calls.get());
+            other.sent.clear();
+            byte[] pixels = new byte[64 * 64 * 4];
+            Arrays.fill(pixels, (byte) 255);
+            var skin = PlayerSkinPacket.Skin.login(java.util.Map.of("SkinImageWidth", 64, "SkinImageHeight", 64,
+                    "SkinData", java.util.Base64.getEncoder().encodeToString(pixels)));
+            session.handleBatch(BedrockBatch.encode(new PlayerSkinPacket(session.player.uniqueId(), skin), true));
+            other.drain();
+            assertEquals(1, other.sent.size());
+            assertArrayEquals(BedrockBatch.encode(new PlayerSkinPacket(session.player.uniqueId(), session.client.skin),
+                    true), other.sent.getFirst());
+        } finally {
+            viewer.close();
+        }
+    }
 }
