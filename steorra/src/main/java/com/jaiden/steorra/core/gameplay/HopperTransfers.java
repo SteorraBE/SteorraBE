@@ -192,8 +192,7 @@ public final class HopperTransfers {
         if (!allowed(Action.PICKUP, above, pos, item.withCount(count))
                 || !target.equals(port(pos)) || !drop.equals(drops.get(drop.id()))) return false;
         if (count == item.count()) drops.remove(drop.id());
-        else drops.put(drop.id(), new Drop(drop.id(), item.withCount(item.count() - count),
-                drop.x(), drop.y(), drop.z(), drop.pickupAt(), drop.expiresAt(), drop.velocityY()));
+        else drops.put(drop.id(), drop.withStack(item.withCount(item.count() - count)));
         write(target, slot, item.withCount(current + count));
         beforeReceiving.putIfAbsent(pos, target.slots);
         return true;

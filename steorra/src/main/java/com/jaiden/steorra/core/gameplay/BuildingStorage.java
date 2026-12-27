@@ -431,13 +431,26 @@ public final class BuildingStorage {
 
     public synchronized void drop(BuildingInventory.Stack stack, float x, float y, float z) {
         if (stack.count() == 0) return;
-        addDrop(stack, x, y, z, System.currentTimeMillis());
+        addDrop(stack, x, y, z, System.currentTimeMillis(), 0, 0.2F, 0);
         changed();
     }
 
-    private void addDrop(BuildingInventory.Stack stack, float x, float y, float z, long now) {
+    public synchronized void toss(BuildingInventory.Stack stack, SteorraPlayer player) {
+        if (stack.count() == 0) return;
+        double yaw = Math.toRadians(player.yaw());
+        double pitch = Math.toRadians(Math.clamp(player.pitch(), -90F, 90F));
+        float speed = 0.3F * (float) Math.cos(pitch);
+        float vx = -(float) Math.sin(yaw) * speed;
+        float vy = 0.1F - (float) Math.sin(pitch) * 0.3F;
+        float vz = (float) Math.cos(yaw) * speed;
+        addDrop(stack, player.x(), player.y() - 0.3F, player.z(), System.currentTimeMillis(), vx, vy, vz);
+        changed();
+    }
+
+    private void addDrop(BuildingInventory.Stack stack, float x, float y, float z, long now,
+                         float vx, float vy, float vz) {
         long id = nextDropId++;
-        drops.put(id, new Drop(id, stack, x, y, z, now + 650, now + DROP_LIFETIME));
+        drops.put(id, new Drop(id, stack, x, y, z, now + 650, now + DROP_LIFETIME, vx, vy, vz));
     }
 
     public synchronized boolean dropDeathLoot(SteorraPlayer player, float feetY) {
@@ -446,7 +459,7 @@ public final class BuildingStorage {
         long now = System.currentTimeMillis();
         for (var stack : loot.items()) {
             if (EnchantmentRegistry.level(stack, "vanishing") == 0)
-                addDrop(stack, loot.x(), feetY + 0.15F, loot.z(), now);
+                addDrop(stack, loot.x(), feetY + 0.15F, loot.z(), now, 0, 0.2F, 0);
         }
         changed();
         return true;
@@ -459,8 +472,7 @@ public final class BuildingStorage {
     public synchronized void collect(Drop original, BuildingInventory.Stack remainder) {
         if (!original.equals(drops.get(original.id()))) throw new IllegalStateException("Drop changed during pickup");
         if (remainder.count() == 0) drops.remove(original.id());
-        else drops.put(original.id(), new Drop(original.id(), remainder, original.x(), original.y(), original.z(),
-                original.pickupAt(), original.expiresAt(), original.velocityY()));
+        else drops.put(original.id(), original.withStack(remainder));
         changed();
     }
 
@@ -486,7 +498,7 @@ public final class BuildingStorage {
             var entry = it.next();
             Drop source = entry.getValue();
             var stack = source.stack();
-            if (source.pickupAt() > now || source.velocityY() != 0 || stack.count() == stack.maxStackSize()) continue;
+            if (source.pickupAt() > now || source.moving() || stack.count() == stack.maxStackSize()) continue;
             var kind = stack.withCount(1);
             int remaining = stack.count();
             Drop target;
@@ -580,18 +592,35 @@ public final class BuildingStorage {
         for (var it = drops.entrySet().iterator(); it.hasNext();) {
             var entry = it.next();
             Drop drop = entry.getValue();
-            float velocity = Math.max(-2F, drop.velocityY() - 0.04F);
-            float target = drop.y() + velocity;
-            float y = PlayerCollision.dropFloor(world, drop.x(), drop.y(), drop.z(), target);
+            float x = drop.x(), y = drop.y(), z = drop.z();
+            float vx = drop.velocityX(), vz = drop.velocityZ();
+            float vy = Math.max(-2F, drop.velocityY() - 0.04F);
+            if (vx != 0 || vz != 0) {
+                if (world.rules().contains((int) Math.floor(x + vx), (int) Math.floor(z + vz))
+                        && PlayerCollision.clearDropPath(world, x, y, z, x + vx, y, z + vz)) {
+                    x += vx;
+                    z += vz;
+                } else {
+                    vx = 0;
+                    vz = 0;
+                }
+            }
+            float target = y + vy;
+            if (vy > 0) {
+                if (PlayerCollision.clearDropPath(world, x, y, z, x, target, z)) y = target;
+                else vy = 0;
+            } else {
+                y = PlayerCollision.dropFloor(world, x, y, z, target);
+                if (y > target) vx = vy = vz = 0;
+            }
             if (y < world.settings().minY() - 64) {
                 it.remove();
                 moved = true;
                 continue;
             }
-            float nextVelocity = y > target ? 0 : velocity * 0.98F;
-            if (y == drop.y() && nextVelocity == drop.velocityY()) continue;
-            entry.setValue(new Drop(drop.id(), drop.stack(), drop.x(), y, drop.z(),
-                    drop.pickupAt(), drop.expiresAt(), nextVelocity));
+            if (!drop.moving() && y == drop.y() && vy == 0) continue;
+            entry.setValue(new Drop(drop.id(), drop.stack(), x, y, z,
+                    drop.pickupAt(), drop.expiresAt(), vx * 0.98F, vy * 0.98F, vz * 0.98F));
             moved = true;
         }
         if (moved) changed();
@@ -1069,7 +1098,20 @@ public final class BuildingStorage {
     }
 
     public record Drop(long id, BuildingInventory.Stack stack, float x, float y, float z,
-                       long pickupAt, long expiresAt, float velocityY) {
+                       long pickupAt, long expiresAt, float velocityX, float velocityY, float velocityZ) {
+        public Drop(long id, BuildingInventory.Stack stack, float x, float y, float z,
+                    long pickupAt, long expiresAt, float velocityY) {
+            this(id, stack, x, y, z, pickupAt, expiresAt, 0, velocityY, 0);
+        }
+
+        public boolean moving() {
+            return velocityX != 0 || velocityY != 0 || velocityZ != 0;
+        }
+
+        Drop withStack(BuildingInventory.Stack replacement) {
+            return new Drop(id, replacement, x, y, z, pickupAt, expiresAt, velocityX, velocityY, velocityZ);
+        }
+
         public Drop(long id, BuildingInventory.Stack stack, float x, float y, float z, long pickupAt, long expiresAt) {
             this(id, stack, x, y, z, pickupAt, expiresAt, 0);
         }

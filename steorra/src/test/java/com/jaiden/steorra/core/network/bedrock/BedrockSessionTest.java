@@ -140,7 +140,7 @@ class BedrockSessionTest {
         return pending.size();
     }
 
-    private static byte[] settings(int version) {
+    static byte[] settings(int version) {
         var packet = Unpooled.buffer();
         try {
             BedrockBinary.writeUnsignedVarInt(packet, BedrockProtocol.REQUEST_NETWORK_SETTINGS_PACKET);
@@ -154,9 +154,9 @@ class BedrockSessionTest {
         }
     }
 
-    private static final class Transport implements BedrockTransport {
+    static final class Transport implements BedrockTransport {
         private final ArrayDeque<Runnable> tasks = new ArrayDeque<>();
-        private final List<byte[]> sent = new ArrayList<>();
+        final List<byte[]> sent = new ArrayList<>();
         private boolean closed;
 
         @Override public InetSocketAddress remoteAddress() { return new InetSocketAddress("127.0.0.1", 19132); }

@@ -251,6 +251,18 @@ public final class PlayerCollision {
         return !intersectsTerrain(world, body);
     }
 
+    public static boolean clearDropPath(World world, float x, float y, float z, float nextX, float nextY, float nextZ) {
+        double r = 0.125;
+        var path = new Box(Math.min(x, nextX) - r, y, Math.min(z, nextZ) - r,
+                Math.max(x, nextX) + r, nextY + 2 * r, Math.max(z, nextZ) + r);
+        for (int cx = floor(path.minX) >> 4; cx <= floor(path.maxX) >> 4; cx++) {
+            for (int cz = floor(path.minZ) >> 4; cz <= floor(path.maxZ) >> 4; cz++) {
+                if (world.loadedChunk(cx, cz).isEmpty()) return false;
+            }
+        }
+        return !intersectsTerrain(world, path);
+    }
+
     public static float dropFloor(World world, float x, float y, float z, float target) {
         double radius = 0.125;
         for (int cx = floor(x - radius) >> 4; cx <= floor(x + radius) >> 4; cx++) {
