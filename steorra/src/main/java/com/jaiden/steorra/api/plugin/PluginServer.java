@@ -2,6 +2,8 @@ package com.jaiden.steorra.api.plugin;
 
 import com.jaiden.steorra.core.gameplay.SplashPotion;
 import com.jaiden.steorra.api.world.World;
+import com.jaiden.steorra.api.world.WorldService;
+import java.util.function.Function;
 import com.jaiden.steorra.api.world.WorldManager;
 import com.jaiden.steorra.api.world.BlockPosition;
 import com.jaiden.steorra.core.player.PlayerManager;
@@ -157,6 +159,13 @@ public final class PluginServer {
         if (actions != null) actions.applyEffect(Objects.requireNonNull(player), effect, ticks);
     }
 
+    private final Function<PluginContext, WorldService> services;
+
+    WorldService worldService(PluginContext context) {
+        if (services == null) throw new IllegalStateException("World lifecycle unavailable");
+        return services.apply(context);
+    }
+
     public PluginServer(PlayerManager players, WorldManager worlds, Consumer<String> broadcast,
                         Runnable refreshCommands, SpawnerConfigurer spawners,
                         BiFunction<SteorraPlayer, World, CompletableFuture<Boolean>> worldTransfer,
@@ -165,6 +174,19 @@ public final class PluginServer {
                         BiConsumer<UUID, String> messenger, Teleporter teleporter,
                         BiConsumer<UUID, Sidebar> sidebars, Consumer<NameTagProvider> nameTags,
                         PlayerActions actions) {
+        this(players, worlds, broadcast, refreshCommands, spawners, worldTransfer, dropTables,
+                itemGranter, messenger, teleporter, sidebars, nameTags, actions, null);
+    }
+
+    public PluginServer(PlayerManager players, WorldManager worlds, Consumer<String> broadcast,
+                        Runnable refreshCommands, SpawnerConfigurer spawners,
+                        BiFunction<SteorraPlayer, World, CompletableFuture<Boolean>> worldTransfer,
+                        ItemDropTables dropTables,
+                        BiFunction<SteorraPlayer, Stack, CompletableFuture<Stack>> itemGranter,
+                        BiConsumer<UUID, String> messenger, Teleporter teleporter,
+                        BiConsumer<UUID, Sidebar> sidebars, Consumer<NameTagProvider> nameTags,
+                        PlayerActions actions, Function<PluginContext, WorldService> services) {
+        this.services = services;
         this.actions = actions;
         this.nameTags = Objects.requireNonNull(nameTags);
         this.sidebars = Objects.requireNonNull(sidebars, "sidebars");

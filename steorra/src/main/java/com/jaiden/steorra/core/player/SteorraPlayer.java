@@ -26,7 +26,7 @@ public final class SteorraPlayer {
     private final InetSocketAddress remoteAddress;
     private final long entityUniqueId;
     private final long entityRuntimeId;
-    private World world;
+    private volatile World world;
     private float x;
     private float y;
     private float z;

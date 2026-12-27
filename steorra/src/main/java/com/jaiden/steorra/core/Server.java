@@ -133,6 +133,11 @@ public class Server {
     public BuildingStorage getBuildingStorage() {
         return buildingStorage;
     }
+    public void forgetWorldStorage(World world) {
+        if (!world.closed()) throw new IllegalStateException("World is still open");
+        worldStorage.remove(world);
+    }
+
     public BuildingStorage getBuildingStorage(World world) {
         if (world == null || world.closed() || worldManager == null
                 || !worldManager.isRegistered(world)) return null;
@@ -140,7 +145,7 @@ public class Server {
             String directory = managedWorlds.contains(key)
                     ? validateWorldName(key.name()) : key.id().toString();
             var data = Path.of("worlds", directory, "building-storage.dat");
-            var created = new BuildingStorage(key, worldPersistent ? data : null);
+            var created = new BuildingStorage(key, worldPersistent || key.provider() instanceof DiskWorldProvider ? data : null);
             if (eventBus != null) created.setEventBus(eventBus);
             created.setExplosionDamageListener(bedrockPlayers::applyExplosion);
             created.setSpawnerHandler(bedrockPlayers);
@@ -530,6 +535,7 @@ public class Server {
         new AdminCommands(this).register();
         this.playerManager = new PlayerManager(Path.of("playerdata"), worldManager);
         this.operatorStore = new OperatorStore(Path.of("data", "operators.tsv"));
+        var lifecycle = new com.jaiden.steorra.core.world.PluginWorldCoordinator(this, canonicalBlockPalette);
         this.pluginManager = new PluginManager(scheduler, eventBus, commandManager,
                 new PluginServer(playerManager, worldManager, bedrockPlayers::broadcast,
                         bedrockPlayers::refreshCommands,
@@ -539,9 +545,10 @@ public class Server {
                         },
                         bedrockPlayers::transferPlayer, itemDropTables, bedrockPlayers::giveItem,
                         bedrockPlayers::sendMessage, bedrockPlayers::teleport, bedrockPlayers::setSidebar,
-                        bedrockPlayers::setNameTags, bedrockPlayers));
+                        bedrockPlayers::setNameTags, bedrockPlayers, lifecycle::bind));
         File pluginFolder = new File("plugins");
         pluginManager.init(pluginFolder);
+        lifecycle.started();
         com.jaiden.steorra.api.item.NativeItemRegistry.global().freeze();
         if (!com.jaiden.steorra.api.item.NativeItemRegistry.global().entries().isEmpty()) {
             nativeItemPack = new com.jaiden.steorra.core.network.bedrock.NativeItemPack(

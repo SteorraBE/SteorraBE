@@ -15,7 +15,8 @@ public final class WorldManager implements AutoCloseable {
 
     public synchronized void register(World world) {
         Objects.requireNonNull(world, "world");
-        if (byName.containsKey(world.name())) throw new IllegalArgumentException("World name already registered: " + world.name());
+        if (world.closed()) throw new IllegalArgumentException("Cannot register a closed world");
+        if (byName.keySet().stream().anyMatch(world.name()::equalsIgnoreCase)) throw new IllegalArgumentException("World name already registered: " + world.name());
         if (byId.containsKey(world.id())) throw new IllegalArgumentException("World UUID already registered: " + world.id());
         byName.put(world.name(), world);
         byId.put(world.id(), world);
@@ -56,13 +57,20 @@ public final class WorldManager implements AutoCloseable {
     public synchronized boolean unload(String name, boolean save) {
         World world = byName.get(Objects.requireNonNull(name, "name"));
         if (world == null) return false;
-        if (world == defaultWorld && byName.size() > 1) {
-            throw new IllegalStateException("Cannot unload the default world while other worlds remain loaded");
+        if (world == defaultWorld) {
+            throw new IllegalStateException("Cannot unload the default world");
         }
-        world.close(save);
-        byName.remove(name, world);
-        byId.remove(world.id(), world);
-        if (world == defaultWorld) defaultWorld = null;
+        synchronized (world) {
+            if (world.hasChunkUsers()) throw new IllegalStateException("World still has active chunk users");
+            try {
+                world.close(save);
+            } finally {
+                if (world.closed()) {
+                    byName.remove(name, world);
+                    byId.remove(world.id(), world);
+                }
+            }
+        }
         return true;
     }
 

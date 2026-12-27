@@ -56,6 +56,9 @@ public final class World implements AutoCloseable {
     public java.util.UUID id() { return settings.id(); }
     public long seed() { return settings.seed(); }
     public BlockPosition spawn() { return settings.spawn(); }
+    public boolean safeLanding(BlockPosition feet) {
+        return com.jaiden.steorra.core.player.PlayerCollision.safeLanding(this,feet);
+    }
     public BlockStateRegistry blockStates() { return blockStates; }
     public WorldProvider provider() { return provider; }
     public WorldGenerator generator() { return generator; }
@@ -272,7 +275,9 @@ public final class World implements AutoCloseable {
         return null;
     }
 
-    public void retainChunk(int chunkX, int chunkZ) {
+    public boolean hasChunkUsers() { return !chunkTickets.isEmpty(); }
+
+    public synchronized void retainChunk(int chunkX, int chunkZ) {
         ensureOpen();
         long key = ChunkPos.key(chunkX, chunkZ);
         chunkTickets.compute(key, (ignored, existing) -> {

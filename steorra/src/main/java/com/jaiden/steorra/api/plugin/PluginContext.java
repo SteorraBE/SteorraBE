@@ -11,6 +11,7 @@ import com.jaiden.steorra.api.item.ItemDropTables;
 import com.jaiden.steorra.api.item.NativeItemRegistry;
 import com.jaiden.steorra.api.scheduler.Scheduler;
 import com.jaiden.steorra.api.world.World;
+import com.jaiden.steorra.api.world.WorldService;
 import com.jaiden.steorra.core.player.SteorraPlayer;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -60,6 +61,14 @@ public final class PluginContext implements AutoCloseable {
         var result = server.show(player, screen);
         track(result);
         return result;
+    }
+
+    private WorldService worldService;
+
+    public synchronized WorldService worlds() {
+        requireOpen();
+        if (worldService == null) worldService = server.worldService(this);
+        return worldService;
     }
 
     public String apiVersion() { return PluginApi.VERSION; }

@@ -1,15 +1,17 @@
-# Steorra plugin API 1.1
+# Steorra plugin API 1.2
+
+See [World management](phase-2-world-api.md) for persistent plugin worlds, asynchronous operations and lifecycle events.
 
 Use JDK 21. In the distributed plugin kit, open the extracted folder containing `pom.xml` in IntelliJ IDEA as a Maven project. Select JDK 21 and reload Maven. Run `mvn package`. Copy `target/my-plugin-1.0.0.jar` to the server’s `plugins` folder and restart. Run `hello` from the console to verify the version. Run `/hello` in game to open the sample menu.
 
-The kit supplies `com.jaiden.steorra:steorra-api:1.1` from its local Maven repository with provided scope. Maven may still need its standard build plugins. The compile JAR contains the Steorra types referenced by public signatures. It excludes server assets and third-party dependencies. Keep Steorra out of your plugin JAR. The server project also builds the compile JAR as the `plugin-api` classifier. Run `python steorra/tools/package-plugin-kit.py` after packaging the server to regenerate the kit.
+The kit supplies `com.jaiden.steorra:steorra-api:1.2` from its local Maven repository with provided scope. Maven may still need its standard build plugins. The compile JAR contains the Steorra types referenced by public signatures. It excludes server assets and third-party dependencies. Keep Steorra out of your plugin JAR. The server project also builds the compile JAR as the `plugin-api` classifier. Run `python steorra/tools/package-plugin-kit.py` after packaging the server to regenerate the kit.
 
 ## Version and dependencies
 
 ```yaml
 name: Example
 version: 1.0.0
-api-version: '1.1'
+api-version: '1.2'
 main: example.ExamplePlugin
 dependencies: []
 optional-dependencies: [Economy]

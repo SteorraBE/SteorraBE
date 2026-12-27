@@ -42,6 +42,8 @@ Create a branch in the submodule before editing a detached checkout. Commit and 
 
 ## Documentation
 
+[Plugin API 1.2 world management](docs/phase-2-world-api.md) covers persistent worlds, transfers, generators and lifecycle events.
+
 - [Plugin development](docs/plugins.md)
 - [Networking configuration](docs/phase-4-networking.md)
 - [API documentation](https://api-docs-xi.vercel.app/) and [timings viewer](https://api-docs-xi.vercel.app/timings/) · [Website source](https://github.com/SteorraBE/api-docs)

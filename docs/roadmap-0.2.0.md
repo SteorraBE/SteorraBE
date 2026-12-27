@@ -17,11 +17,13 @@ Completed locally. See [Phase 1 results and operating instructions](phase-1-foun
 
 ## 2. Give plugins a supported world lifecycle
 
-- [ ] Add an additive API 1.2 for creating, opening, listing, saving and unloading worlds. Keep API 1.0 and 1.1 plugins loadable. Reuse the existing world manager and transfer events.
-- [ ] Let the server own storage, terrain generation, palette mapping, spawn resolution and world identity. Preserve existing world IDs, names, seeds, terrain presets and paths. Reject conflicting names or IDs before writing.
-- [ ] Define explicit outcomes for loading, ready, saving, closing and failure. Reject unloading the default world or any world with players, in-flight transfers or outstanding chunk users. Flush pending writes and gameplay data before closing.
-- [ ] Expose load, save and unload notifications. Document callback threads, cancellation, plugin disable behaviour and error handling.
-- [ ] Port MultiWorld in its own repository. Keep its admin commands and picker there. Read existing metadata and reuse UUID folders without generating replacement terrain.
+Implemented locally. See the [API 1.2 world guide](phase-2-world-api.md).
+
+- [x] Add an additive API 1.2 for creating, opening, listing, saving and unloading worlds. Keep API 1.0 and 1.1 plugins loadable. Reuse the existing world manager and transfer events.
+- [x] Let the server own storage, terrain generation, palette mapping, spawn resolution and world identity. Preserve existing world IDs, names, seeds, terrain presets and paths. Reject conflicting names or IDs before writing.
+- [x] Define explicit outcomes for loading, ready, saving, closing and failure. Reject unloading the default world or any world with players, in-flight transfers or outstanding chunk users. Flush pending writes and gameplay data before closing.
+- [x] Expose load, save and unload notifications. Document callback threads, cancellation, plugin disable behaviour and error handling.
+- [x] Port MultiWorld in its own repository. Keep its admin commands and picker there. Read existing metadata and reuse UUID folders without generating replacement terrain.
 
 **Done when** the port has no imports from Steorra's internal world package, a plugin reload cannot double-register a world, and an existing MultiWorld save reopens with its original blocks and containers intact.
 

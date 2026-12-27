@@ -29,6 +29,26 @@ class BedrockSessionTest {
     private final BedrockSession session = new BedrockSession(transport);
 
     @Test
+    void queuedTransfersHoldDestinationUntilRejectedOrDisconnected() {
+        var data = BedrockVanillaBlockData.load();
+        var settings = WorldSettings.overworld("queued", 1L, 1, new BlockPosition(0,64,0));
+        try (var world = new World(settings, data.blockStates(), new MemoryWorldProvider(), (context, chunk) -> {})) {
+            var result = new CompletableFuture<Boolean>();
+            session.transferToWorld(null,world,result::complete);
+            assertTrue(world.hasChunkUsers());
+            transport.drain();
+            assertFalse(result.join());
+            assertFalse(world.hasChunkUsers());
+            session.transferToWorld(null,world,ignored -> {});
+            assertTrue(world.hasChunkUsers());
+            session.close();
+            assertFalse(world.hasChunkUsers());
+            transport.drain();
+            assertFalse(world.hasChunkUsers());
+        }
+    }
+
+    @Test
     void negotiationEnablesLoginAndRejectsPrematureGameplay() {
         session.handleBatch(settings(BedrockProtocol.PROTOCOL_VERSION));
         assertEquals(BedrockSession.State.AWAITING_LOGIN, session.state());

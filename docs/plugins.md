@@ -5,7 +5,7 @@ Build against Java 21. The plugin descriptor belongs at the root of your JAR:
 ```yaml
 name: Example
 version: 1.0.0
-api-version: '1.1'
+api-version: '1.2'
 main: example.ExamplePlugin
 dependencies: []
 optional-dependencies: []
@@ -94,7 +94,7 @@ See [event coverage](events.md) for every event class, its current firing point,
 
 Use `api.server().configureSpawner(world, position, "minecraft:zombie")` on the server thread to set an existing spawner block to zombie, cow, or chicken. It returns `false` when the block, world, or mob type is unsupported. Plugins can cancel each spawn with `SpawnerSpawnEvent`.
 
-Steorra accepts descriptors for API `1.0` and `1.1`. Declared dependencies expose their classes and enable before consumers. See the [API 1.1 guide](phase-8-plugin-api.md) for optional dependencies, player screens and persistent data.
+Steorra accepts descriptors for APIs `1.0`, `1.1` and `1.2`. Declared dependencies expose their classes and enable before consumers. See the [world lifecycle guide](phase-2-world-api.md) for API 1.2 and the [API 1.1 guide](phase-8-plugin-api.md) for optional dependencies, player screens and persistent data.
 
 ## Player sidebars
 

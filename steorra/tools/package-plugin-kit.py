@@ -45,6 +45,7 @@ with ZipFile(output, "w", ZIP_DEFLATED) as kit:
     kit.writestr(f"{folder}/pom.xml", pom)
     kit.write(root / "LICENSE", f"{folder}/LICENSE")
     kit.write(root / "docs/phase-8-plugin-api.md", f"{folder}/README.md")
+    kit.write(root / "docs/phase-2-world-api.md", f"{folder}/phase-2-world-api.md")
     for path in sorted((starter / "src").rglob("*")):
         if path.is_file():
             kit.write(path, f"{folder}/{path.relative_to(starter).as_posix()}")

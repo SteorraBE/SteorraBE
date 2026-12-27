@@ -83,7 +83,7 @@
                             <includes><include>com/jaiden/steorra/**/*.class</include></includes>
                             <archive>
                                 <manifestEntries>
-                                    <Steorra-Plugin-API>1.1</Steorra-Plugin-API>
+                                    <Steorra-Plugin-API>1.2</Steorra-Plugin-API>
                                 </manifestEntries>
                             </archive>
                         </configuration>
