@@ -11,7 +11,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 public final class PasteUploader {
-    public static final String DEFAULT_VIEWER = "http://127.0.0.1:8136/timings/";
+    public static final String DEFAULT_VIEWER = "https://api-docs-xi.vercel.app/timings/";
     private static final Pattern PASTE_ID = Pattern.compile("\"id\"\\s*:\\s*\"([A-Za-z0-9_-]{1,64})\"");
     private static final String ENDPOINT = "https://api.mclo.gs/1/log";
     private static final Pattern URL_PATTERN = Pattern.compile("\"url\"\\s*:\\s*\"([^\"]+)\"");

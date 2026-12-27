@@ -36,7 +36,7 @@ Create a branch in the submodule before editing a detached checkout. Commit and 
 
 - [Plugin development](docs/plugins.md)
 - [Networking configuration](docs/phase-4-networking.md)
-- [API documentation website](https://github.com/SteorraBE/api-docs)
+- [API documentation](https://api-docs-xi.vercel.app/) and [timings viewer](https://api-docs-xi.vercel.app/timings/) · [Website source](https://github.com/SteorraBE/api-docs)
 
 ## License
 

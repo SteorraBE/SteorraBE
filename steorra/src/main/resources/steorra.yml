@@ -1,5 +1,5 @@
 debugMode: false
-timings-viewer-url: "http://127.0.0.1:8136/timings/"
+timings-viewer-url: "https://api-docs-xi.vercel.app/timings/"
 view-distance: 4
 raknet-port: 19132
 network:
