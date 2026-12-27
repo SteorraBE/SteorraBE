@@ -76,6 +76,7 @@ jobs:
         run: |
           sh ../mvnw --batch-mode clean package
           python3 ../.github/release.py --package --version "$VERSION"
+          python3 tools/package-plugin-kit.py --release
 
       - name: Generate changelog
         working-directory: .

@@ -54,6 +54,8 @@ Only the owner can unload a plugin world. The default world, server-managed worl
 
 During initial plugin enable, requests run inline before the network accepts connections. At runtime, registry changes, snapshot submission, building storage saves and lifecycle notifications run on the tick thread. Terrain preparation and waiting on the provider flush run on workers. The final unload checks and close may still block. Do not call `join()` or `get()` on the tick thread. Runtime futures normally finish on that thread. Immediate validation failures, late continuations and cancellation may run on the calling thread. Use `api.sync` when a continuation needs tick-thread ownership.
 
+At runtime the server admits up to 34 world operations across all plugins. Two workers handle preparation and up to 32 jobs wait in the worker queue. Handle `RejectedExecutionException` by retrying later with a limit. Avoid repeated submissions on the same tick.
+
 Cancelling before commit skips registration or closure. Already queued writes can finish. Disabling the plugin cancels pending futures and leaves registered worlds under server ownership. Reopen stored worlds on enable. Capture the context and check `isOpen()` before sending messages. Inspect the exceptional result to distinguish a rejected request from I/O failure.
 
 Listen for `WorldLifecycleEvent` with actions LOAD, SAVE and UNLOAD. These post-operation notifications apply to service requests, not background autosaves or server shutdown. Reopening an active instance emits no duplicate LOAD. Event cancellation cannot undo completed work. SAVE covers explicit saves. UNLOAD reports a closed instance after its final save.

@@ -7,6 +7,7 @@ import com.jaiden.steorra.api.world.generator.GenerationContext;
 import com.jaiden.steorra.api.world.generator.WorldGenerator;
 import com.jaiden.steorra.api.world.provider.WorldProvider;
 
+import com.jaiden.steorra.core.TimingsProfiler;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
@@ -127,7 +128,11 @@ public final class World implements AutoCloseable {
             return loaded;
         }
         Chunk chunk = loadedChunks.computeIfAbsent(key, ignored -> {
-            Optional<Chunk> existing = provider.loadChunk(chunkX, chunkZ);
+            Optional<Chunk> existing;
+            String read = "World " + name() + " disk load";
+            TimingsProfiler.startSection(read);
+            try { existing = provider.loadChunk(chunkX, chunkZ); }
+            finally { TimingsProfiler.endSection(read); }
             if (existing.isPresent()) return validateCoordinates(existing.get(), chunkX, chunkZ);
 
             Chunk generated = new Chunk(
@@ -138,7 +143,10 @@ public final class World implements AutoCloseable {
                     airStateId,
                     settings.defaultBiomeId()
             );
-            generator.generate(generationContext, generated);
+            String generate = "World " + name() + " generation";
+            TimingsProfiler.startSection(generate);
+            try { generator.generate(generationContext, generated); }
+            finally { TimingsProfiler.endSection(generate); }
             long revision = generated.revision();
             if (generator.saveUnmodifiedChunks()) provider.saveChunk(generated);
             generated.markClean(revision);
@@ -275,6 +283,45 @@ public final class World implements AutoCloseable {
         return null;
     }
 
+    public int retainedChunkCount() { return chunkTickets.size(); }
+
+    private java.util.Iterator<Long> maintenance;
+    private boolean saveDuringPass;
+    private boolean rescanForSave;
+
+    void scheduleMaintenance(boolean autosave) {
+        if (maintenance != null) {
+            rescanForSave |= autosave;
+            return;
+        }
+        maintenance = loadedChunks.keySet().iterator();
+        saveDuringPass = autosave;
+    }
+
+    boolean maintain(long now, long idle, long deadline, int limit) {
+        if (maintenance == null || closed) return false;
+        while (maintenance.hasNext() && limit-- > 0 && System.nanoTime() < deadline) {
+            long key = maintenance.next();
+            loadedChunks.computeIfPresent(key, (ignored, chunk) -> {
+                if (!hasChunkTicket(key) && now - chunkLastAccessNanos.getOrDefault(key, now) >= idle)
+                    return unload(key, chunk, true);
+                if (saveDuringPass && chunk.dirty()) {
+                    long revision = chunk.revision();
+                    provider.saveChunk(chunk);
+                    chunk.markClean(revision);
+                }
+                return chunk;
+            });
+        }
+        if (maintenance.hasNext()) return true;
+        maintenance = null;
+        if (rescanForSave) {
+            rescanForSave = false;
+            scheduleMaintenance(true);
+        }
+        return maintenance != null;
+    }
+
     public boolean hasChunkUsers() { return !chunkTickets.isEmpty(); }
 
     public synchronized void retainChunk(int chunkX, int chunkZ) {
@@ -348,6 +395,7 @@ public final class World implements AutoCloseable {
         if (closed) return;
         if (save) saveAll();
         closed = true;
+        maintenance = null;
         loadedChunks.clear();
         chunkTickets.clear();
         chunkLastAccessNanos.clear();

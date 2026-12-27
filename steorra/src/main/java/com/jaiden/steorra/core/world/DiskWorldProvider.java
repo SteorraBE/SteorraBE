@@ -191,9 +191,11 @@ public final class DiskWorldProvider implements WorldProvider {
         }
     }
 
+    public int pendingSaves() { return pendingWrites.size(); }
+
     private void awaitPending(long key) {
         CompletableFuture<Void> future = pendingWrites.get(key);
-        if (future != null) await(future);
+        if (future != null) com.jaiden.steorra.core.TimingsProfiler.time("Pending disk write wait", () -> await(future));
     }
 
     private static void await(CompletableFuture<Void> future) {

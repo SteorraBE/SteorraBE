@@ -864,102 +864,159 @@ public final class BuildingStorage {
         listeners.forEach(Runnable::run);
     }
 
+    private java.util.concurrent.CompletableFuture<Void> pendingSave;
+
+    public synchronized boolean savePending() {
+        return pendingSave != null && !pendingSave.isDone();
+    }
+
+    private void awaitSave() {
+        if (pendingSave == null) return;
+        try {
+            pendingSave.join();
+        } catch (java.util.concurrent.CompletionException failure) {
+            dirty = true;
+            System.err.println("[Storage] Retrying failed save for " + world.name() + ": " + failure.getCause());
+        } finally {
+            pendingSave = null;
+        }
+    }
+
+    public synchronized void autosave(java.util.concurrent.Executor writer) {
+        if (savePending()) return;
+        awaitSave();
+        int time = world.dayTime();
+        if (!needsSave(time)) return;
+        var snapshot = encode(time);
+        try {
+            pendingSave = java.util.concurrent.CompletableFuture.runAsync(() -> writeSnapshot(snapshot), writer);
+            savedDayTime = time;
+            dirty = false;
+        } catch (java.util.concurrent.RejectedExecutionException full) {
+            dirty = true;
+        }
+    }
+
     public synchronized void save() {
-        int dayTime = world.dayTime();
-        if (file == null || (!dirty && savedDayTime == dayTime && updates.size() == 0)) return;
+        awaitSave();
+        int time = world.dayTime();
+        if (!needsSave(time)) return;
+        writeSnapshot(encode(time));
+        dirty = false;
+        savedDayTime = time;
+    }
+
+    private boolean needsSave(int dayTime) {
+        return file != null && (dirty || savedDayTime != dayTime || updates.size() > 0);
+    }
+
+    private ByteArrayOutputStream encode(int dayTime) {
+        var snapshot = new ByteArrayOutputStream();
+        try (var output = new DataOutputStream(snapshot)) {
+            output.writeInt(MAGIC);
+            output.writeInt(chests.size());
+            for (var chest : chests.entrySet()) {
+                output.writeInt(chest.getKey().x());
+                output.writeInt(chest.getKey().y());
+                output.writeInt(chest.getKey().z());
+                for (var stack : chest.getValue()) BuildingStackCodec.write(output, stack);
+            }
+            output.writeInt(drops.size());
+            for (var drop : drops.values()) {
+                BuildingStackCodec.write(output, drop.stack());
+                output.writeFloat(drop.x());
+                output.writeFloat(drop.y());
+                output.writeFloat(drop.z());
+                output.writeLong(drop.expiresAt());
+            }
+            output.writeInt(dayTime);
+            output.writeInt(updates.size());
+            for (var update : updates.pending()) {
+                output.writeInt(update.position().x());
+                output.writeInt(update.position().y());
+                output.writeInt(update.position().z());
+                output.writeByte(update.kind().ordinal());
+                output.writeLong(updates.remaining(update));
+            }
+            output.writeInt(furnaces.size());
+            for (var entry : furnaces.entrySet()) {
+                var pos = entry.getKey();
+                var furnace = entry.getValue();
+                output.writeInt(pos.x());
+                output.writeInt(pos.y());
+                output.writeInt(pos.z());
+                for (var stack : furnace.slots()) BuildingStackCodec.write(output, stack);
+                output.writeInt(furnace.progress());
+                output.writeInt(furnace.fuelLeft());
+                output.writeInt(furnace.fuelDuration());
+                output.writeInt(furnace.experience());
+            }
+            output.writeInt(primedTnt.size());
+            for (var tnt : primedTnt.values()) {
+                output.writeFloat(tnt.x());
+                output.writeFloat(tnt.y());
+                output.writeFloat(tnt.z());
+                output.writeInt(tnt.fuseTicks());
+            }
+            output.writeInt(spawners.size());
+            for (var entry : spawners.entrySet()) {
+                var pos = entry.getKey();
+                output.writeInt(pos.x());
+                output.writeInt(pos.y());
+                output.writeInt(pos.z());
+                output.writeUTF(entry.getValue().species().identifier());
+                output.writeInt(entry.getValue().delayTicks());
+            }
+            output.writeInt(hoppers.size());
+            for (var entry : hoppers.entrySet()) {
+                var pos = entry.getKey();
+                output.writeInt(pos.x());
+                output.writeInt(pos.y());
+                output.writeInt(pos.z());
+                for (var stack : entry.getValue()) BuildingStackCodec.write(output, stack);
+            }
+            output.writeInt(signs.size());
+            for (var entry : signs.entrySet()) {
+                var pos = entry.getKey();
+                output.writeInt(pos.x());
+                output.writeInt(pos.y());
+                output.writeInt(pos.z());
+                output.writeUTF(entry.getValue().text());
+            }
+            output.writeInt(orbs.size());
+            for (var orb : orbs.values()) {
+                output.writeInt(orb.points());
+                output.writeFloat(orb.x());
+                output.writeFloat(orb.y());
+                output.writeFloat(orb.z());
+                output.writeFloat(orb.velocityY());
+                output.writeInt(orb.age());
+            }
+        }
+        catch (IOException exception) {
+            throw new UncheckedIOException("Cannot encode building storage for " + world.name(), exception);
+        }
+        return snapshot;
+    }
+
+    private void writeSnapshot(ByteArrayOutputStream snapshot) {
         Path temporary = file.resolveSibling(file.getFileName() + ".tmp");
+        String section = "World " + world.name() + " storage write";
+        com.jaiden.steorra.core.TimingsProfiler.startSection(section);
         try {
             Files.createDirectories(file.toAbsolutePath().getParent());
-            try (var output = new DataOutputStream(new BufferedOutputStream(Files.newOutputStream(temporary)))) {
-                output.writeInt(MAGIC);
-                output.writeInt(chests.size());
-                for (var chest : chests.entrySet()) {
-                    output.writeInt(chest.getKey().x());
-                    output.writeInt(chest.getKey().y());
-                    output.writeInt(chest.getKey().z());
-                    for (var stack : chest.getValue()) BuildingStackCodec.write(output, stack);
-                }
-                output.writeInt(drops.size());
-                for (var drop : drops.values()) {
-                    BuildingStackCodec.write(output, drop.stack());
-                    output.writeFloat(drop.x());
-                    output.writeFloat(drop.y());
-                    output.writeFloat(drop.z());
-                    output.writeLong(drop.expiresAt());
-                }
-                output.writeInt(dayTime);
-                output.writeInt(updates.size());
-                for (var update : updates.pending()) {
-                    output.writeInt(update.position().x());
-                    output.writeInt(update.position().y());
-                    output.writeInt(update.position().z());
-                    output.writeByte(update.kind().ordinal());
-                    output.writeLong(updates.remaining(update));
-                }
-                output.writeInt(furnaces.size());
-                for (var entry : furnaces.entrySet()) {
-                    var pos = entry.getKey();
-                    var furnace = entry.getValue();
-                    output.writeInt(pos.x());
-                    output.writeInt(pos.y());
-                    output.writeInt(pos.z());
-                    for (var stack : furnace.slots()) BuildingStackCodec.write(output, stack);
-                    output.writeInt(furnace.progress());
-                    output.writeInt(furnace.fuelLeft());
-                    output.writeInt(furnace.fuelDuration());
-                    output.writeInt(furnace.experience());
-                }
-                output.writeInt(primedTnt.size());
-                for (var tnt : primedTnt.values()) {
-                    output.writeFloat(tnt.x());
-                    output.writeFloat(tnt.y());
-                    output.writeFloat(tnt.z());
-                    output.writeInt(tnt.fuseTicks());
-                }
-                output.writeInt(spawners.size());
-                for (var entry : spawners.entrySet()) {
-                    var pos = entry.getKey();
-                    output.writeInt(pos.x());
-                    output.writeInt(pos.y());
-                    output.writeInt(pos.z());
-                    output.writeUTF(entry.getValue().species().identifier());
-                    output.writeInt(entry.getValue().delayTicks());
-                }
-                output.writeInt(hoppers.size());
-                for (var entry : hoppers.entrySet()) {
-                    var pos = entry.getKey();
-                    output.writeInt(pos.x());
-                    output.writeInt(pos.y());
-                    output.writeInt(pos.z());
-                    for (var stack : entry.getValue()) BuildingStackCodec.write(output, stack);
-                }
-                output.writeInt(signs.size());
-                for (var entry : signs.entrySet()) {
-                    var pos = entry.getKey();
-                    output.writeInt(pos.x());
-                    output.writeInt(pos.y());
-                    output.writeInt(pos.z());
-                    output.writeUTF(entry.getValue().text());
-                }
-                output.writeInt(orbs.size());
-                for (var orb : orbs.values()) {
-                    output.writeInt(orb.points());
-                    output.writeFloat(orb.x());
-                    output.writeFloat(orb.y());
-                    output.writeFloat(orb.z());
-                    output.writeFloat(orb.velocityY());
-                    output.writeInt(orb.age());
-                }
+            try (var stream = Files.newOutputStream(temporary)) {
+                snapshot.writeTo(stream);
             }
             try {
                 Files.move(temporary, file, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
             } catch (AtomicMoveNotSupportedException exception) {
                 Files.move(temporary, file, StandardCopyOption.REPLACE_EXISTING);
             }
-            dirty = false;
-            savedDayTime = dayTime;
         } catch (IOException exception) {
             throw new UncheckedIOException("Could not save building storage for " + world.name(), exception);
+        } finally {
+            com.jaiden.steorra.core.TimingsProfiler.endSection(section);
         }
     }
 

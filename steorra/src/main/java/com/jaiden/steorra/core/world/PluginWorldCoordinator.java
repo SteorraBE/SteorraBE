@@ -16,7 +16,18 @@ import java.util.concurrent.*;
 import java.util.function.IntUnaryOperator;
 import static com.jaiden.steorra.core.world.PluginWorldCatalog.key;
 
-public final class PluginWorldCoordinator {
+public final class PluginWorldCoordinator implements AutoCloseable {
+    private final ThreadPoolExecutor workers = new ThreadPoolExecutor(2, 2, 0, TimeUnit.SECONDS,
+            new ArrayBlockingQueue<>(32), Thread.ofPlatform().daemon(true).name("Steorra-World-IO-", 1).factory());
+    private final Semaphore admission = new Semaphore(34);
+
+    public String status() {
+        return " world operations=" + (34-admission.availablePermits()) + " queued=" + workers.getQueue().size()
+                + " active=" + workers.getActiveCount();
+    }
+
+    @Override public void close() { workers.close(); }
+
     private final Server server;
     private final WorldManager manager;
     private final PluginWorldCatalog catalog = new PluginWorldCatalog(Path.of("worlds"));
@@ -256,15 +267,23 @@ public final class PluginWorldCoordinator {
             if (!context.isOpen() || (!starting && !server.isRunning()))
                 return CompletableFuture.failedFuture(new IllegalStateException("Plugin or server stopped"));
             String key = key(name);
+            if (!admission.tryAcquire())
+                return CompletableFuture.failedFuture(new RejectedExecutionException("World operation queue full"));
             try {
                 states.compute(key,(ignored,old) -> {
                     if (busy(old)) throw new IllegalStateException("Operation already in progress for "+name);
                     return operation;
                 });
-            } catch (IllegalStateException failure) { return CompletableFuture.failedFuture(failure); }
+            } catch (IllegalStateException failure) {
+                admission.release();
+                return CompletableFuture.failedFuture(failure);
+            }
             var result = new CompletableFuture<T>();
             pending.add(result);
-            result.whenComplete((value,error) -> pending.remove(result));
+            result.whenComplete((value,error) -> {
+                pending.remove(result);
+                admission.release();
+            });
             Runnable start = () -> {
                 if (!context.isOpen() || result.isDone()) {
                     states.remove(key,operation);
@@ -280,9 +299,13 @@ public final class PluginWorldCoordinator {
                     if (starting) {
                         complete(key,operation,result,finish,work.call(),null);
                     } else {
-                        server.getScheduler().submitAsyncTask(() -> {
+                        workers.execute(() -> {
                             try {
-                                I value = work.call();
+                                String section = "World " + name + " " + operation;
+                                com.jaiden.steorra.core.TimingsProfiler.startSection(section);
+                                I value;
+                                try { value = work.call(); }
+                                finally { com.jaiden.steorra.core.TimingsProfiler.endSection(section); }
                                 server.getScheduler().submitSyncTask(() -> complete(key,operation,result,finish,value,null));
                             } catch (Exception | LinkageError failure) {
                                 server.getScheduler().submitSyncTask(() -> complete(key,operation,result,finish,null,failure));

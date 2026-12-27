@@ -30,6 +30,39 @@ public final class TimingsProfiler {
     private static int tickHistorySize;
     private static long tickSamples;
 
+    private static final Map<String, AtomicLong> FAILED_TRANSFERS = new ConcurrentHashMap<>();
+
+    public static void transferFailed(String name) {
+        if (isEnabled()) FAILED_TRANSFERS.computeIfAbsent(name, ignored -> new AtomicLong()).incrementAndGet();
+    }
+
+    private static void appendWorlds(StringBuilder out) {
+        var server = Server.getInstance();
+        if (server == null || server.getWorldManager() == null) return;
+        out.append("\nWorld activity\n");
+        for (var world : server.getWorldManager().worlds()) {
+            var failed = FAILED_TRANSFERS.get(world.name());
+            int writes = world.provider() instanceof com.jaiden.steorra.core.world.DiskWorldProvider disk
+                    ? disk.pendingSaves() : 0;
+            out.append("World ").append(world.name()).append(" loaded=").append(world.loadedChunkCount())
+                    .append(" retained=").append(world.retainedChunkCount()).append(" pendingSaves=").append(writes)
+                    .append(" failedTransfers=").append(failed == null ? 0 : failed.get()).append('\n');
+        }
+        var chunks = server.getChunkPreparation();
+        if (chunks != null) out.append("Chunk tasks queued=").append(chunks.queued()).append(" active=")
+                .append(chunks.active()).append(" ").append(server.worldQueueStatus()).append('\n');
+        long heap = 0;
+        boolean available = false;
+        for (var pool : java.lang.management.ManagementFactory.getMemoryPoolMXBeans()) {
+            if (pool.getType() != java.lang.management.MemoryType.HEAP) continue;
+            var usage = pool.getCollectionUsage();
+            if (usage == null) continue;
+            available = true;
+            heap += usage.getUsed();
+        }
+        if (available) out.append("Post-GC heap (last collection per pool) ").append(heap >> 20).append(" MiB\n");
+    }
+
     private TimingsProfiler() {
     }
 
@@ -58,6 +91,7 @@ public final class TimingsProfiler {
     public static void reset() {
         GENERATION.incrementAndGet();
         SECTIONS.clear();
+        FAILED_TRANSFERS.clear();
         STACK.remove();
         synchronized (TICK_LOCK) {
             tickHistoryIndex = 0;
@@ -178,6 +212,7 @@ public final class TimingsProfiler {
         }
 
         sb.append(resources);
+        appendWorlds(sb);
         if (snapshot.isEmpty()) {
             sb.append("§7No section data recorded yet. Run §f/timings on§7 and let the server tick for a while.\n");
             return sb.toString();

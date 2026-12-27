@@ -10,8 +10,19 @@ import java.util.*;
 import java.util.concurrent.*;
 
 public class WorldBaseline implements CommandSender, BedrockTransport {
-    final Server server = new Server();
-    final UUID id = UUID.fromString("11111111-1111-4111-8111-111111111111");
+    final Server server;
+    final UUID id;
+    private final String username;
+
+    WorldBaseline() {
+        this(new Server(), UUID.fromString("11111111-1111-4111-8111-111111111111"), "Benchmark");
+    }
+
+    WorldBaseline(Server server, UUID id, String username) {
+        this.server = server;
+        this.id = id;
+        this.username = username;
+    }
     private final Queue<Runnable> tasks = new ConcurrentLinkedQueue<>();
     BedrockSession session;
     private volatile CompletableFuture<String> response;
@@ -59,7 +70,7 @@ public class WorldBaseline implements CommandSender, BedrockTransport {
             packet.readBytes(batch,1,batch.length-1);
             session.handleBatch(batch);
         } finally { packet.release(); }
-        var identity = new BedrockIdentity("Benchmark", id, "", "", null, Map.of(), false);
+        var identity = new BedrockIdentity(username, id, "", "", null, Map.of(), false);
         session.player = server.getPlayerManager().register(identity, remoteAddress(), server.getDefaultWorld());
         session.playerTracker = server.getBedrockPlayers();
         session.blockRuntimeIds = server.getBedrockBlockRuntimeRegistry();

@@ -105,6 +105,15 @@ public class Server {
     private BedrockChunkPreparation chunkPreparation;
     private volatile boolean canonicalBlockPalette;
     private WorldManager worldManager;
+    private com.jaiden.steorra.core.world.PluginWorldCoordinator lifecycle;
+    private final java.util.concurrent.ThreadPoolExecutor storageWriter = new java.util.concurrent.ThreadPoolExecutor(
+            1, 1, 0L, java.util.concurrent.TimeUnit.SECONDS, new java.util.concurrent.ArrayBlockingQueue<>(32),
+            Thread.ofPlatform().daemon(true).name("Steorra-Storage-Writer").factory());
+
+    public String worldQueueStatus() {
+        return "storage queued=" + storageWriter.getQueue().size()
+                + " active=" + storageWriter.getActiveCount() + (lifecycle == null ? "" : lifecycle.status());
+    }
     private java.util.List<?> additionalWorlds = java.util.List.of();
     private final java.util.Set<World> managedWorlds = java.util.concurrent.ConcurrentHashMap.newKeySet();
     private WorldEngine worldEngine = new WorldEngine(Map.of());
@@ -535,7 +544,7 @@ public class Server {
         new AdminCommands(this).register();
         this.playerManager = new PlayerManager(Path.of("playerdata"), worldManager);
         this.operatorStore = new OperatorStore(Path.of("data", "operators.tsv"));
-        var lifecycle = new com.jaiden.steorra.core.world.PluginWorldCoordinator(this, canonicalBlockPalette);
+        lifecycle = new com.jaiden.steorra.core.world.PluginWorldCoordinator(this, canonicalBlockPalette);
         this.pluginManager = new PluginManager(scheduler, eventBus, commandManager,
                 new PluginServer(playerManager, worldManager, bedrockPlayers::broadcast,
                         bedrockPlayers::refreshCommands,
@@ -637,6 +646,7 @@ public class Server {
         long currentTick = tickCount.incrementAndGet();
         TimingsProfiler.startSection("Tick");
 
+        if (chunkPreparation != null) chunkPreparation.beginTick();
         TimingsProfiler.startSection("Scheduler");
         scheduler.tick();
         TimingsProfiler.endSection("Scheduler");
@@ -679,25 +689,21 @@ public class Server {
             TimingsProfiler.endSection("Plugins");
         }
 
-        if (currentTick % TICKS_PER_SECOND == 0) {
-            TimingsProfiler.startSection("WorldMaintenance");
-            try {
+        TimingsProfiler.startSection("WorldMaintenance");
+        try {
+            boolean scan = currentTick % TICKS_PER_SECOND == 0;
+            boolean autosave = currentTick % (autosaveIntervalSeconds * (long) TICKS_PER_SECOND) == 0;
+            worldManager.tickMaintenance(chunkUnloadDelaySeconds * 1_000_000_000L, scan, autosave);
+            if (scan) {
                 long now = System.currentTimeMillis();
                 for (var storage : worldStorage.values()) storage.maintainDrops(now);
-                int unloaded = worldManager.unloadInactiveChunks(
-                        System.nanoTime(),
-                        chunkUnloadDelaySeconds * 1_000_000_000L
-                );
-                if (unloaded > 0) logDebug("Unloaded " + unloaded + " inactive chunks");
-                if (currentTick % (autosaveIntervalSeconds * (long) TICKS_PER_SECOND) == 0) {
-                    int saved = worldManager.saveDirtyChunks();
-                    playerManager.saveAll();
-                    saveWorldGameplay();
-                    if (saved > 0) logDebug("Queued " + saved + " dirty chunks for autosave");
-                }
-            } finally {
-                TimingsProfiler.endSection("WorldMaintenance");
             }
+            if (autosave) {
+                playerManager.saveAll();
+                saveWorldGameplay();
+            }
+        } finally {
+            TimingsProfiler.endSection("WorldMaintenance");
         }
 
         if (backupRequested.getAndSet(false) || backups.due()) {
@@ -769,6 +775,8 @@ public class Server {
         cleanup(backups::close);
         if (chunkPreparation != null) cleanup(chunkPreparation::close);
         if (pluginManager != null) cleanup(pluginManager::disableAll);
+        if (lifecycle != null) cleanup(lifecycle::close);
+        cleanup(storageWriter::close);
         if (eventBus != null) cleanup(eventBus::clear);
         if (playerManager != null) cleanup(playerManager::close);
         cleanup(() -> saveWorldGameplay(true));
@@ -806,9 +814,9 @@ public class Server {
         if (buildingStorage == null) return;
         for (var storage : worldStorage.values()) {
             if (storage == buildingStorage || storage.world().closed()) continue;
-            try { storage.save(); } catch (UncheckedIOException exception) { if (strict) throw exception; logWarn(exception.getMessage()); }
+            try { if (strict) storage.save(); else storage.autosave(storageWriter); } catch (UncheckedIOException exception) { if (strict) throw exception; logWarn(exception.getMessage()); }
         }
-        try { buildingStorage.save(); }
+        try { if (strict) buildingStorage.save(); else buildingStorage.autosave(storageWriter); }
         catch (UncheckedIOException e) { if (strict) throw e; logWarn(e.getMessage()); }
         try { bedrockPlayers.saveRaisedCows(); }
         catch (UncheckedIOException e) { if (strict) throw e; logWarn(e.getMessage()); }

@@ -12,6 +12,24 @@ public final class WorldManager implements AutoCloseable {
     private final Map<String, World> byName = new LinkedHashMap<>();
     private final Map<UUID, World> byId = new LinkedHashMap<>();
     private World defaultWorld;
+    private final java.util.ArrayDeque<World> maintenance = new java.util.ArrayDeque<>();
+
+    public synchronized void tickMaintenance(long idleNanos, boolean scan, boolean autosave) {
+        if (scan || autosave) {
+            for (World world : byId.values()) {
+                world.scheduleMaintenance(autosave);
+                if (!maintenance.contains(world)) maintenance.addLast(world);
+            }
+        }
+        if (maintenance.isEmpty()) return;
+        long now = System.nanoTime();
+        long deadline = now + 2_000_000L;
+        for (int batch = 0; batch < 8 && !maintenance.isEmpty() && System.nanoTime() < deadline; batch++) {
+            World world = maintenance.removeFirst();
+            if (!isRegistered(world)) continue;
+            if (world.maintain(now, idleNanos, deadline, 16)) maintenance.addLast(world);
+        }
+    }
 
     public synchronized void register(World world) {
         Objects.requireNonNull(world, "world");
@@ -95,6 +113,7 @@ public final class WorldManager implements AutoCloseable {
         for (World world : List.copyOf(byName.values())) world.close();
         byName.clear();
         byId.clear();
+        maintenance.clear();
         defaultWorld = null;
     }
 }

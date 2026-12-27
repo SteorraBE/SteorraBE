@@ -3,6 +3,11 @@ from io import BytesIO
 from zipfile import ZipFile, ZIP_DEFLATED
 from hashlib import sha1
 import re
+import argparse
+
+parser = argparse.ArgumentParser()
+parser.add_argument("--release", action="store_true")
+args = parser.parse_args()
 
 root = Path(__file__).resolve().parents[2]
 server = root / "steorra"
@@ -35,7 +40,7 @@ with ZipFile(sources, "w", ZIP_DEFLATED) as archive:
     for path in sorted((source / "com/jaiden/steorra/api").rglob("*.java")):
         archive.write(path, path.relative_to(source).as_posix())
 
-output = root / "dist" / f"{folder}.zip"
+output = (server / "release" if args.release else root / "dist") / f"{folder}.zip"
 output.parent.mkdir(exist_ok=True)
 with ZipFile(output, "w", ZIP_DEFLATED) as kit:
     for suffix, data in [(".jar", jar), (".pom", provided.encode()), ("-sources.jar", sources.getvalue())]:
@@ -46,6 +51,9 @@ with ZipFile(output, "w", ZIP_DEFLATED) as kit:
     kit.write(root / "LICENSE", f"{folder}/LICENSE")
     kit.write(root / "docs/phase-8-plugin-api.md", f"{folder}/README.md")
     kit.write(root / "docs/phase-2-world-api.md", f"{folder}/phase-2-world-api.md")
+    kit.write(root / "docs/phase-3-travel.md", f"{folder}/phase-3-travel.md")
+    example = (root / "docs/phase-2-world-api.md").read_text(encoding="utf-8").split("```java",1)[1].split("```",1)[0]
+    kit.writestr(f"{folder}/examples/Arena.java", example.strip()+"\n")
     for path in sorted((starter / "src").rglob("*")):
         if path.is_file():
             kit.write(path, f"{folder}/{path.relative_to(starter).as_posix()}")

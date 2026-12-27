@@ -40,11 +40,14 @@ Implemented and checked locally with simulated sessions. See [travel, verificati
 
 ## 4. Bound tick cost and publish the API
 
-- [ ] Move measured blocking disk work off the tick thread. Limit concurrent loads, queue depth and chunk work per tick. Keep registration and player state changes on their owning threads.
-- [ ] Break timings down by world and operation. Track chunk generation, disk waits, save backlog, transfer failures, retained chunks and post-GC heap.
-- [ ] Run identical v0.1.19 and v0.2.0 candidate workloads on the same hardware with fixed seeds, JVM settings, view distance and player routes. Include fresh terrain, warm chunks, travel bursts and recovery after players leave.
+[Candidate results and reproduction steps](phase-4-performance.md). The extended soak and stable publication remain separate release checks.
+
+- [x] Move measured blocking disk work off the tick thread. Limit concurrent loads, queue depth and chunk work per tick. Keep registration and player state changes on their owning threads.
+- [x] Break timings down by world and operation. Track chunk generation, disk waits, save backlog, transfer failures, retained chunks and post-GC heap.
+- [x] Run identical v0.1.19 and v0.2.0 candidate workloads on the same hardware with fixed seeds, JVM settings, view distance and player routes. Include fresh terrain, warm chunks, travel bursts and recovery after players leave.
 - [ ] Proposed release targets for the two-hour 100-player run are at least 19.8 average TPS and p99 under 50 ms per tick. Report worst ticks separately. Require queues to drain after load, no persistent growth in retained chunks or post-GC heap across repeated cycles, and zero lost or duplicated items.
-- [ ] Ship matching server and API artifacts, migration notes, a world lifecycle example and updated docs. Verify the current MultiWorld JAR and the API 1.2 port separately before tagging v0.2.0.
+- [x] Package matching server and API artifacts, migration notes, a world lifecycle example and updated docs. Verify MultiWorld 1.0.0 and the API 1.2 port separately.
+- [ ] Review the completed soak before tagging and publishing v0.2.0.
 
 ## Scope boundaries
 
