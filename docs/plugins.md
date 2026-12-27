@@ -45,7 +45,7 @@ Add the dependency inside `<dependencies>`. The [starter project](../plugin-star
 <dependency>
     <groupId>com.jaiden.steorra</groupId>
     <artifactId>steorra</artifactId>
-    <version>0.1.17</version>
+    <version>0.1.18</version>
     <scope>provided</scope>
 </dependency>
 ```
