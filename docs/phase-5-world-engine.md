@@ -4,7 +4,7 @@ Back up the server folder first. Merge these settings into the existing top-leve
 
 ## Starting the server
 
-Stop the server with `stop` and wait for shutdown before launching `steorra/start.bat`. The launcher requires Java 21 or newer. To stage a server update, place the new JAR beside the active server JAR with `.next` appended to its filename.
+Stop the server with `stop` and wait for shutdown before launching `steorra/start.bat`. The launcher requires a JDK 21 or newer and `SteorraLauncher.java` beside the batch file. See [updates and rollback](phase-1-foundation.md). To stage a server update, place the new JAR beside the active server JAR with `.next` appended to its filename.
 
 ## Example for a fresh world
 

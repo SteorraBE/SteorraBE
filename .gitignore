@@ -54,3 +54,7 @@ checkstyle-result.xml
 .env
 .env.*
 !.env.example
+
+.steorra-launcher/
+/steorra/release/
+/.github/__pycache__/
