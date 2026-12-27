@@ -1,7 +1,31 @@
 version: "1.0"
 
 profile:
-  name: qodana.starter
+  base:
+    name: qodana.starter
+  inspections:
+    - inspection: AutoCloseableResource
+      options:
+        METHOD_MATCHER_CONFIG: "java.util.Formatter,format,\
+          java.io.Writer,append,\
+          com.google.common.base.Preconditions,checkNotNull,\
+          org.hibernate.Session,close,\
+          java.io.PrintWriter,printf,\
+          java.io.PrintStream,printf,\
+          java.lang.foreign.Arena,ofAuto|global,\
+          com.jaiden.steorra.api.world.BlockBreakProgress,world,\
+          com.jaiden.steorra.api.world.BlockChange,world,\
+          com.jaiden.steorra.core.gameplay.BuildingStorage,world,\
+          com.jaiden.steorra.core.gameplay.MobManager.Mob,world,\
+          com.jaiden.steorra.core.gameplay.MobManager.SpawnPoint,world,\
+          com.jaiden.steorra.core.player.SteorraPlayer,world,\
+          com.jaiden.steorra.core.world.PortalLink.ReturnTrip,world,\
+          com.jaiden.steorra.core.network.bedrock.BedrockPlayerTracker.Projectile,world,\
+          com.jaiden.steorra.core.network.bedrock.BedrockPlayerTracker.Snapshot,world,\
+          com.jaiden.steorra.core.network.bedrock.SignEditor,world,\
+          com.jaiden.steorra.core.network.bedrock.world.BedrockChunkPreparation.Key,world,\
+          io.netty.channel.ChannelHandlerContext,executor,\
+          io.netty.channel.Channel,eventLoop"
 
 projectJDK: "21"
 

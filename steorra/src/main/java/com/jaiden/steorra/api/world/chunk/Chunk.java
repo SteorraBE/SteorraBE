@@ -18,7 +18,7 @@ public final class Chunk {
     private final int airStateId;
     private final SubChunk[] subChunks;
     private final Object stateLock = new Object();
-    private volatile long revision;
+    private long revision;
     private boolean dirty;
 
     public Chunk(int x, int z, int minY, int height, int airStateId, int defaultBiomeId) {
@@ -48,7 +48,11 @@ public final class Chunk {
     public int minSectionY() { return minSectionY; }
     public int sectionCount() { return subChunks.length; }
     public int airStateId() { return airStateId; }
-    public long revision() { return revision; }
+    public long revision() {
+        synchronized (stateLock) {
+            return revision;
+        }
+    }
 
     public <T> T readConsistently(Supplier<T> reader) {
         synchronized (stateLock) {

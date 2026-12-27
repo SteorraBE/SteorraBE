@@ -130,8 +130,10 @@ public final class PlayerCommands {
             try {
                 int id = Integer.parseInt(args[3]);
                 if (identifier.equals(Brewing.POTION) && Brewing.supported(id)) variant = Brewing.drink(id);
-                if (identifier.equals("minecraft:splash_potion") && SplashPotion.byVariant(id) != null)
-                    variant = SplashPotion.byVariant(id).stack();
+                if (identifier.equals("minecraft:splash_potion")) {
+                    var potion = SplashPotion.byVariant(id);
+                    if (potion != null) variant = potion.stack();
+                }
             } catch (NumberFormatException ignored) {}
             if (variant == null) {
                 var variants = java.util.Arrays.stream(SplashPotion.values())
@@ -177,8 +179,7 @@ public final class PlayerCommands {
                 sender.sendMessage("Coordinates must be numbers.");
                 return;
             }
-            var world = playerId == null ? server.getDefaultWorld()
-                    : server.getPlayerManager().find(playerId).map(SteorraPlayer::world).orElse(null);
+            var world = getCommandWorld(context);
             spawned = world != null && server.getBedrockPlayers().summon(species, world, x, y, z);
         }
         sender.sendMessage(spawned ? "Summoned " + species.name().toLowerCase(Locale.ROOT) + "."
@@ -199,10 +200,7 @@ public final class PlayerCommands {
             sender.sendMessage("Coordinates must be whole numbers.");
             return;
         }
-        var server = Server.getInstance();
-        var playerId = sender.playerId();
-        var world = playerId == null ? server.getDefaultWorld()
-                : server.getPlayerManager().find(playerId).map(SteorraPlayer::world).orElse(null);
+        var world = getCommandWorld(context);
         if (world == null || pos.y() < world.settings().minY() || pos.y() > world.settings().maxY()
                 || Math.abs((long) pos.x()) >= 30_000_000 || Math.abs((long) pos.z()) >= 30_000_000) {
             sender.sendMessage("That position is outside the world.");
@@ -264,15 +262,20 @@ public final class PlayerCommands {
                 .forEach(entry -> context.getSender().sendMessage(entry.getValue() + " (" + entry.getKey() + ")"));
     }
 
-    private static com.jaiden.steorra.api.world.World commandWorld(CommandContext context) {
+    private static com.jaiden.steorra.api.world.World getCommandWorld(CommandContext context) {
         var server = Server.getInstance();
         var id = context.getSender().playerId();
-        return id == null ? server.getDefaultWorld() : server.getPlayerManager().find(id)
-                .map(SteorraPlayer::world).orElseThrow();
+        if (id == null) return server.getDefaultWorld();
+        var player = server.getPlayerManager().find(id).orElse(null);
+        return player == null ? null : player.world();
     }
 
     private static void time(CommandContext context) {
-        var world = commandWorld(context);
+        var world = getCommandWorld(context);
+        if (world == null) {
+            context.getSender().sendMessage("Your world is unavailable.");
+            return;
+        }
         String[] args = context.getArgs();
         if (args.length == 0) {
             context.getSender().sendMessage(world.name() + " time " + world.dayTime());
@@ -293,7 +296,11 @@ public final class PlayerCommands {
     }
 
     private static void weather(CommandContext context) {
-        var world = commandWorld(context);
+        var world = getCommandWorld(context);
+        if (world == null) {
+            context.getSender().sendMessage("Your world is unavailable.");
+            return;
+        }
         String[] args = context.getArgs();
         if (world.settings().dimensionId() != 0) {
             context.getSender().sendMessage("Weather is available only in the Overworld.");

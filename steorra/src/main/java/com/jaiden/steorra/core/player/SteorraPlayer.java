@@ -14,6 +14,7 @@ import com.jaiden.steorra.core.network.bedrock.BedrockProtocol;
 
 import java.net.InetSocketAddress;
 import java.util.Objects;
+import java.util.List;
 import java.util.UUID;
 
 public final class SteorraPlayer {
@@ -72,6 +73,28 @@ public final class SteorraPlayer {
     public long entityUniqueId() { return entityUniqueId; }
     public long entityRuntimeId() { return entityRuntimeId; }
     public World world() { return world; }
+
+    synchronized PlayerData snapshotData() {
+        return new PlayerData(uniqueId(), username(), xuid(), world.id(), world.name(),
+                x(), y(), z(), pitch(), yaw(), headYaw(), onGround(), savedGameMode(),
+                System.currentTimeMillis(), inventory(), health(), hunger(), experience(), enderChest());
+    }
+
+    synchronized void saveIfOpen(PlayerDataStore store) {
+        if (!closed()) store.save(snapshotData());
+    }
+
+    public record DeathLoot(float x, float z, List<BuildingInventory.Stack> items) {}
+
+    public synchronized DeathLoot takeDeathLoot(World expectedWorld) {
+        if (world == null || world != expectedWorld || world.closed() || closed() || alive() || !takesSurvivalDamage()) return null;
+        var snapshot = inventory();
+        var items = snapshot.survivalContents();
+        if (items.isEmpty() || !commitInventory(snapshot, gameMode(), BuildingInventory.empty(), SurvivalSlots.EMPTY))
+            return null;
+        return new DeathLoot(x(), z(), items);
+    }
+
     public float x() { return x; }
     public float y() { return y; }
     public float z() { return z; }

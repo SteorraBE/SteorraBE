@@ -19,7 +19,7 @@ public final class ChunkView {
             throw new IllegalArgumentException("radius outside [1,32]");
         }
         List<ChunkPos> removed = visible.stream().filter(position -> distance(position, centerX, centerZ) > radius).toList();
-        visible.removeAll(removed);
+        removed.forEach(visible::remove);
         var needed = new ArrayList<ChunkPos>();
         for (int x = centerX - radius; x <= centerX + radius; x++) {
             for (int z = centerZ - radius; z <= centerZ + radius; z++) {

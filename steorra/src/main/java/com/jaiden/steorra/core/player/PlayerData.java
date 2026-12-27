@@ -128,30 +128,7 @@ public record PlayerData(
     }
 
     public static PlayerData capture(SteorraPlayer player) {
-        Objects.requireNonNull(player, "player");
-        synchronized (player) {
-            return new PlayerData(
-                    player.uniqueId(),
-                    player.username(),
-                    player.xuid(),
-                    player.world().id(),
-                    player.world().name(),
-                    player.x(),
-                    player.y(),
-                    player.z(),
-                    player.pitch(),
-                    player.yaw(),
-                    player.headYaw(),
-                    player.onGround(),
-                    player.savedGameMode(),
-                    System.currentTimeMillis(),
-                    player.inventory(),
-                    player.health(),
-                    player.hunger(),
-                    player.experience(),
-                    player.enderChest()
-            );
-        }
+        return Objects.requireNonNull(player, "player").snapshotData();
     }
 
     private static String requireText(String value, String field, int maximumLength) {

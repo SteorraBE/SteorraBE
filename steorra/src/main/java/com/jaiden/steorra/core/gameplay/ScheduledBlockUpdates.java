@@ -41,8 +41,10 @@ final class ScheduledBlockUpdates {
     }
 
     Update pollReady() {
-        if (due.isEmpty() || due.first().dueTick() > tick) return null;
-        Update update = due.pollFirst();
+        if (due.isEmpty()) return null;
+        Update update = due.first();
+        if (update.dueTick() > tick) return null;
+        due.removeFirst();
         byPosition.remove(update.position());
         return update;
     }

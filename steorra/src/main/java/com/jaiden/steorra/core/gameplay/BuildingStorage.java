@@ -12,7 +12,6 @@ import com.jaiden.steorra.core.player.ItemRegistry;
 import com.jaiden.steorra.core.player.PlayerCollision;
 import com.jaiden.steorra.core.player.BuildingInventory;
 import com.jaiden.steorra.core.player.SteorraPlayer;
-import com.jaiden.steorra.core.player.SurvivalSlots;
 import com.jaiden.steorra.core.player.BuildingStackCodec;
 import com.jaiden.steorra.api.item.ItemDropTables;
 import com.jaiden.steorra.api.item.EnchantmentRegistry;
@@ -302,8 +301,8 @@ public final class BuildingStorage {
             return;
         }
         int age = Crop.age(change.oldState());
-        if (age >= 0) {
-            var crop = Crop.fromBlock(change.oldState().identifier());
+        var crop = Crop.fromBlock(change.oldState().identifier());
+        if (crop != null && age >= 0) {
             if (age < Crop.MATURE) dropMaterial(change.position(), crop.seed, 1);
             else if (crop.seed.equals(crop.produce)) dropMaterial(change.position(), crop.produce, 3);
             else {
@@ -442,18 +441,12 @@ public final class BuildingStorage {
     }
 
     public synchronized boolean dropDeathLoot(SteorraPlayer player, float feetY) {
-        synchronized (player) {
-            if (world.closed() || player.world() != world || player.closed() || player.alive()
-                    || !player.takesSurvivalDamage()) return false;
-            var snapshot = player.inventory();
-            var items = snapshot.survivalContents();
-            if (items.isEmpty() || !player.commitInventory(snapshot, player.gameMode(),
-                    BuildingInventory.empty(), SurvivalSlots.EMPTY)) return false;
-            long now = System.currentTimeMillis();
-            for (var stack : items) {
-                if (EnchantmentRegistry.level(stack, "vanishing") == 0)
-                    addDrop(stack, player.x(), feetY + 0.15F, player.z(), now);
-            }
+        var loot = player.takeDeathLoot(world);
+        if (loot == null) return false;
+        long now = System.currentTimeMillis();
+        for (var stack : loot.items()) {
+            if (EnchantmentRegistry.level(stack, "vanishing") == 0)
+                addDrop(stack, loot.x(), feetY + 0.15F, loot.z(), now);
         }
         changed();
         return true;
@@ -680,11 +673,12 @@ public final class BuildingStorage {
         var registry = world.blockStates();
         var crop = BlockAttachments.state(world, pos);
         int age = Crop.age(crop);
-        if (age < 0 || age >= Crop.MATURE) return;
+        var type = Crop.fromBlock(crop.identifier());
+        if (type == null || age < 0 || age >= Crop.MATURE) return;
         var soil = BlockAttachments.below(pos);
         var ground = BlockAttachments.state(world, soil);
         var grown = ground.identifier().equals(WheatFarming.FARMLAND)
-                ? Crop.fromBlock(crop.identifier()).state(registry, Math.min(age + stages, Crop.MATURE))
+                ? type.state(registry, Math.min(age + stages, Crop.MATURE))
                 : registry.type(AIR).defaultState();
         if (eventBus != null) {
             var event = new BlockGrowEvent(world, pos, crop, grown);

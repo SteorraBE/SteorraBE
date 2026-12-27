@@ -134,7 +134,7 @@ public class Server {
     }
     public BuildingStorage getBuildingStorage(World world) {
         if (world == null || world.closed() || worldManager == null
-                || worldManager.find(world.id()).orElse(null) != world) return null;
+                || !worldManager.isRegistered(world)) return null;
         return worldStorage.computeIfAbsent(world, key -> {
             String directory = managedWorlds.contains(key)
                     ? validateWorldName(key.name()) : key.id().toString();
@@ -230,60 +230,58 @@ public class Server {
         Yaml yaml = new Yaml(new org.yaml.snakeyaml.constructor.SafeConstructor(options));
         try (FileInputStream fis = new FileInputStream(configFile)) {
             Object loaded = yaml.load(fis);
-            if (!(loaded instanceof Map<?, ?>)) throw new IllegalArgumentException("steorra.yml must be a mapping");
-            if (loaded instanceof Map<?, ?> config) {
-                if (config.containsKey("administration")) admin = AdminConfig.read(config.get("administration"));
-                if (config.containsKey("network") && !(config.get("network") instanceof Map<?, ?>))
-                    throw new IllegalArgumentException("network must be a mapping");
-                if (config.get("network") instanceof Map<?, ?> network) networkPolicy = new NetworkPolicy(network);
-                debugMode = booleanValue(config.get("debugMode"), false);
-                timingsViewerUrl = PasteUploader.viewerBase(stringValue(config.get("timings-viewer-url"), PasteUploader.DEFAULT_VIEWER));
-                if (config.get("combat") instanceof Map<?, ?> combat) combatSettings = CombatSettings.read(combat);
-                rakNetPort = intValue(config.get("raknet-port"), 19132);
-                if (rakNetPort < 1 || rakNetPort > 65535) throw new IllegalArgumentException("Invalid raknet-port");
-                netherNetSignalingPort = rakNetPort;
-                if (config.get("nethernet") instanceof Map<?, ?> netherNet) {
-                    netherNetEnabled = booleanValue(netherNet.get("enabled"), true);
-                    netherNetSignalingPort = intValue(netherNet.get("signaling-port"), rakNetPort);
-                    netherNetWebRtcPort = intValue(netherNet.get("webrtc-port"), 19133);
-                    netherNetAdvertisedAddress = stringValue(netherNet.get("advertised-address"), "");
+            if (!(loaded instanceof Map<?, ?> config)) throw new IllegalArgumentException("steorra.yml must be a mapping");
+            if (config.containsKey("administration")) admin = AdminConfig.read(config.get("administration"));
+            if (config.containsKey("network") && !(config.get("network") instanceof Map<?, ?>))
+                throw new IllegalArgumentException("network must be a mapping");
+            if (config.get("network") instanceof Map<?, ?> network) networkPolicy = new NetworkPolicy(network);
+            debugMode = booleanValue(config.get("debugMode"), false);
+            timingsViewerUrl = PasteUploader.viewerBase(stringValue(config.get("timings-viewer-url"), PasteUploader.DEFAULT_VIEWER));
+            if (config.get("combat") instanceof Map<?, ?> combat) combatSettings = CombatSettings.read(combat);
+            rakNetPort = intValue(config.get("raknet-port"), 19132);
+            if (rakNetPort < 1 || rakNetPort > 65535) throw new IllegalArgumentException("Invalid raknet-port");
+            netherNetSignalingPort = rakNetPort;
+            if (config.get("nethernet") instanceof Map<?, ?> netherNet) {
+                netherNetEnabled = booleanValue(netherNet.get("enabled"), true);
+                netherNetSignalingPort = intValue(netherNet.get("signaling-port"), rakNetPort);
+                netherNetWebRtcPort = intValue(netherNet.get("webrtc-port"), 19133);
+                netherNetAdvertisedAddress = stringValue(netherNet.get("advertised-address"), "");
+            }
+            maxChunkRadius = clamp(intValue(config.get("view-distance"), 4), 1, 64);
+
+            Object worldValue = config.get("world");
+            if (worldValue instanceof Map<?, ?> world) {
+                worldEngine = new WorldEngine(world);
+                if (world.containsKey("additional-worlds")) {
+                    if (!(world.get("additional-worlds") instanceof java.util.List<?> extras))
+                        throw new IllegalArgumentException("world.additional-worlds must be a list");
+                    additionalWorlds = extras;
                 }
-                maxChunkRadius = clamp(intValue(config.get("view-distance"), 4), 1, 64);
+                worldName = validateWorldName(stringValue(world.get("name"), "world"));
+                worldSeed = longValue(world.get("seed"), 0L);
+                worldGenerator = stringValue(world.get("generator"), "flat").toLowerCase(Locale.ROOT);
+                worldGameMode = switch (stringValue(world.get("game-mode"), "saved").toLowerCase(Locale.ROOT)) {
+                    case "saved" -> null;
+                    case "survival" -> 0;
+                    case "creative" -> 1;
+                    default -> throw new IllegalArgumentException("world.game-mode must be saved, survival, or creative");
+                };
+                worldSurfaceY = intValue(world.get("surface-y"), 63);
+                worldPersistent = booleanValue(world.get("persistent"), true);
+                pvpEnabled = booleanValue(world.get("pvp"), true);
+                keepInventory = booleanValue(world.get("keep-inventory"), true);
+                naturalPassiveMobSpawns = booleanValue(world.get("passive-mob-spawning"), true);
+                naturalHostileMobSpawns = booleanValue(world.get("hostile-mob-spawning"), true);
+                autosaveIntervalSeconds = clamp(
+                        intValue(world.get("autosave-interval-seconds"), 60), 10, 3600);
+                chunkUnloadDelaySeconds = clamp(
+                        intValue(world.get("chunk-unload-delay-seconds"), 30), 5, 3600);
 
-                Object worldValue = config.get("world");
-                if (worldValue instanceof Map<?, ?> world) {
-                    worldEngine = new WorldEngine(world);
-                    if (world.containsKey("additional-worlds")) {
-                        if (!(world.get("additional-worlds") instanceof java.util.List<?> extras))
-                            throw new IllegalArgumentException("world.additional-worlds must be a list");
-                        additionalWorlds = extras;
-                    }
-                    worldName = validateWorldName(stringValue(world.get("name"), "world"));
-                    worldSeed = longValue(world.get("seed"), 0L);
-                    worldGenerator = stringValue(world.get("generator"), "flat").toLowerCase(Locale.ROOT);
-                    worldGameMode = switch (stringValue(world.get("game-mode"), "saved").toLowerCase(Locale.ROOT)) {
-                        case "saved" -> null;
-                        case "survival" -> 0;
-                        case "creative" -> 1;
-                        default -> throw new IllegalArgumentException("world.game-mode must be saved, survival, or creative");
-                    };
-                    worldSurfaceY = intValue(world.get("surface-y"), 63);
-                    worldPersistent = booleanValue(world.get("persistent"), true);
-                    pvpEnabled = booleanValue(world.get("pvp"), true);
-                    keepInventory = booleanValue(world.get("keep-inventory"), true);
-                    naturalPassiveMobSpawns = booleanValue(world.get("passive-mob-spawning"), true);
-                    naturalHostileMobSpawns = booleanValue(world.get("hostile-mob-spawning"), true);
-                    autosaveIntervalSeconds = clamp(
-                            intValue(world.get("autosave-interval-seconds"), 60), 10, 3600);
-                    chunkUnloadDelaySeconds = clamp(
-                            intValue(world.get("chunk-unload-delay-seconds"), 30), 5, 3600);
-
-                    Object spawnValue = world.get("spawn");
-                    if (spawnValue instanceof Map<?, ?> spawn) {
-                        worldSpawnX = intValue(spawn.get("x"), 0);
-                        worldSpawnY = intValue(spawn.get("y"), 65);
-                        worldSpawnZ = intValue(spawn.get("z"), 0);
-                    }
+                Object spawnValue = world.get("spawn");
+                if (spawnValue instanceof Map<?, ?> spawn) {
+                    worldSpawnX = intValue(spawn.get("x"), 0);
+                    worldSpawnY = intValue(spawn.get("y"), 65);
+                    worldSpawnZ = intValue(spawn.get("z"), 0);
                 }
             }
         } catch (IOException | RuntimeException exception) {

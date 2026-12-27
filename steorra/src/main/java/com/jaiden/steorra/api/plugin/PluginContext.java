@@ -116,13 +116,24 @@ public final class PluginContext implements AutoCloseable {
         var block = new CustomBlock(id, base, data, events);
         if (NativeItemRegistry.global().find(id) != null || !server.customBlocks.add(id))
             throw new IllegalArgumentException("Duplicate custom block or item " + id);
-        onClose(() -> {
-            block.detach();
-            server.customBlocks.remove(id);
-        });
-        server.worlds().forEach(block::watch);
-        listen(BlockPlaceCompleteEvent.class, block::placed);
-        return block;
+        EventListener<BlockPlaceCompleteEvent> listener = block::placed;
+        PluginRegistration cleanup = () -> {
+            try {
+                events.unregister(BlockPlaceCompleteEvent.class, listener);
+                block.detach();
+            } finally {
+                server.customBlocks.remove(id);
+            }
+        };
+        try {
+            server.worlds().forEach(block::watch);
+            events.register(BlockPlaceCompleteEvent.class, listener);
+            registrations.add(cleanup);
+            return block;
+        } catch (RuntimeException | Error failure) {
+            cleanup.close();
+            throw failure;
+        }
     }
 
     public synchronized NativeItemRegistry.Entry registerItem(
@@ -168,25 +179,27 @@ public final class PluginContext implements AutoCloseable {
 
     public synchronized PluginRegistration blockDrops(String identifier, ItemDropTables.BlockDrops drops) {
         requireOpen();
-        AutoCloseable registration = server.dropTables().block(identifier, drops);
-        return track(() -> closeRegistration(registration));
+        return own(server.dropTables().block(identifier, drops));
     }
 
     public synchronized PluginRegistration mobDrops(String identifier, ItemDropTables.MobDrops drops) {
         requireOpen();
-        AutoCloseable registration = server.dropTables().mob(identifier, drops);
-        return track(() -> closeRegistration(registration));
+        return own(server.dropTables().mob(identifier, drops));
     }
 
     public synchronized PluginRegistration enchantment(String identifier, EnchantmentRegistry.Effect effect) {
         requireOpen();
-        AutoCloseable registration = EnchantmentRegistry.global().register(identifier, effect);
-        return track(() -> closeRegistration(registration));
+        return own(EnchantmentRegistry.global().register(identifier, effect));
     }
 
-    private static void closeRegistration(AutoCloseable registration) {
-        try { registration.close(); }
-        catch (Exception exception) { throw new IllegalStateException("Could not remove drop table", exception); }
+    private PluginRegistration own(AutoCloseable registration) {
+        return track(() -> {
+            try {
+                registration.close();
+            } catch (Exception exception) {
+                throw new IllegalStateException("Could not close plugin registration", exception);
+            }
+        });
     }
 
     public synchronized Future<?> sync(Runnable task) {

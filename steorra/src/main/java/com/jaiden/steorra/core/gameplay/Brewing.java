@@ -105,9 +105,17 @@ public final class Brewing {
                             String ingredient, int output, boolean splash) {
         var paid = WorkstationOffer.consume(fueled, "minecraft:" + ingredient, 1);
         if (paid == null) return;
-        var potion = SplashPotion.byVariant(output);
-        Stack result = splash ? potion.stack() : drink(output);
-        String name = output == AWKWARD ? "awkward" : potion.name().toLowerCase(Locale.ROOT).replace('_', ' ');
+        Stack result;
+        String name;
+        if (output == AWKWARD && !splash) {
+            result = drink(output);
+            name = "awkward";
+        } else {
+            var potion = SplashPotion.byVariant(output);
+            if (potion == null) return;
+            result = splash ? potion.stack() : drink(output);
+            name = potion.name().toLowerCase(Locale.ROOT).replace('_', ' ');
+        }
         int count = 1;
         paid = paid.withSlot(inventory.selectedSlot(), result);
         for (int i = 0; i < BuildingInventory.SIZE && count < 3; i++) {

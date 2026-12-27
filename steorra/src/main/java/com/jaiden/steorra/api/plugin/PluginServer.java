@@ -200,7 +200,7 @@ public final class PluginServer {
     public CompletableFuture<Boolean> transferPlayer(SteorraPlayer player, World target) {
         Objects.requireNonNull(player, "player");
         Objects.requireNonNull(target, "target");
-        if (worlds.find(target.id()).orElse(null) != target) return CompletableFuture.completedFuture(false);
+        if (!worlds.isRegistered(target)) return CompletableFuture.completedFuture(false);
         return worldTransfer.apply(player, target);
     }
 

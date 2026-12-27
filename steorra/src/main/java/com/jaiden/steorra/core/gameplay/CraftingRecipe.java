@@ -257,38 +257,41 @@ public final class CraftingRecipe {
 
     private static void loadCatalogue() {
         var originals = List.copyOf(BY_NAME.values());
-        try (var reader = new BufferedReader(new InputStreamReader(
-                CraftingRecipe.class.getResourceAsStream("/bedrock/1.26.70/recipes.tsv"), StandardCharsets.UTF_8))) {
-            int index = 0;
-            for (String line; (line = reader.readLine()) != null;) {
-                index++;
-                String[] fields = line.split("\t");
-                String result = fields[0];
-                int count = Integer.parseInt(fields[1]);
-                String shape = fields[2];
-                String[] inputs = fields[3].split(",");
-                boolean furnace = shape.equals("F");
-                boolean shapeless = shape.equals("-");
-                var pattern = furnace || shapeless ? List.<String>of()
-                        : List.of(shape.replace('_', ' ').replace('A', 'M').replace('B', 'S').replace('C', 'T').split("/"));
-                int size = shapeless ? inputs.length : 0;
-                Station station = furnace ? Station.FURNACE : size > 4 || pattern.size() > 2
-                        || !pattern.isEmpty() && pattern.getFirst().length() > 2 ? Station.TABLE : Station.HAND;
-                var costs = new LinkedHashMap<Integer, Integer>();
-                for (int i = 0; i < inputs.length; i++) {
-                    int amount = furnace || shapeless ? 1 : occurrences(shape, (char) ('A' + i));
-                    costs.merge(material(inputs[i]), amount, Integer::sum);
+        String path = "/bedrock/1.26.70/recipes.tsv";
+        try (var stream = CraftingRecipe.class.getResourceAsStream(path)) {
+            if (stream == null) throw new IOException("Missing Bedrock resource " + path);
+            try (var reader = new BufferedReader(new InputStreamReader(stream, StandardCharsets.UTF_8))) {
+                int index = 0;
+                for (String line; (line = reader.readLine()) != null;) {
+                    index++;
+                    String[] fields = line.split("\t");
+                    String result = fields[0];
+                    int count = Integer.parseInt(fields[1]);
+                    String shape = fields[2];
+                    String[] inputs = fields[3].split(",");
+                    boolean furnace = shape.equals("F");
+                    boolean shapeless = shape.equals("-");
+                    var pattern = furnace || shapeless ? List.<String>of()
+                            : List.of(shape.replace('_', ' ').replace('A', 'M').replace('B', 'S').replace('C', 'T').split("/"));
+                    int size = shapeless ? inputs.length : 0;
+                    Station station = furnace ? Station.FURNACE : size > 4 || pattern.size() > 2
+                            || !pattern.isEmpty() && pattern.getFirst().length() > 2 ? Station.TABLE : Station.HAND;
+                    var costs = new LinkedHashMap<Integer, Integer>();
+                    for (int i = 0; i < inputs.length; i++) {
+                        int amount = furnace || shapeless ? 1 : occurrences(shape, (char) ('A' + i));
+                        costs.merge(material(inputs[i]), amount, Integer::sum);
+                    }
+                    int outputIndex = material(result);
+                    if (originals.stream().anyMatch(recipe -> recipe.output.materialIndex() == outputIndex
+                            && (furnace ? recipe.station == Station.FURNACE && recipe.smeltingInput() == material(inputs[0])
+                            : recipe.station != Station.FURNACE && recipe.matchesCosts(costs, 1)))) continue;
+                    var ingredients = new ArrayList<Ingredient>();
+                    costs.forEach((id, amount) -> ingredients.add(new Ingredient(
+                            ItemRegistry.MATERIALS.get(id).identifier().substring(10).replace('_', ' '), amount, List.of(id))));
+                    if (furnace) ingredients.add(ingredient("coal", 1, "coal"));
+                    new CraftingRecipe(result.toUpperCase(Locale.ROOT) + "_" + index, result.replace('_', ' '),
+                            result, count, station, pattern, ingredients.toArray(Ingredient[]::new));
                 }
-                int outputIndex = material(result);
-                if (originals.stream().anyMatch(recipe -> recipe.output.materialIndex() == outputIndex
-                        && (furnace ? recipe.station == Station.FURNACE && recipe.smeltingInput() == material(inputs[0])
-                        : recipe.station != Station.FURNACE && recipe.matchesCosts(costs, 1)))) continue;
-                var ingredients = new ArrayList<Ingredient>();
-                costs.forEach((id, amount) -> ingredients.add(new Ingredient(
-                        ItemRegistry.MATERIALS.get(id).identifier().substring(10).replace('_', ' '), amount, List.of(id))));
-                if (furnace) ingredients.add(ingredient("coal", 1, "coal"));
-                new CraftingRecipe(result.toUpperCase(Locale.ROOT) + "_" + index, result.replace('_', ' '),
-                        result, count, station, pattern, ingredients.toArray(Ingredient[]::new));
             }
         } catch (IOException e) {
             throw new ExceptionInInitializerError(e);

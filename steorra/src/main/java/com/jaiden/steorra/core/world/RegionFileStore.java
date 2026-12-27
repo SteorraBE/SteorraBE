@@ -192,7 +192,9 @@ final class RegionFileStore {
     }
 
     private static void writeFully(FileChannel channel, ByteBuffer input) throws IOException {
-        while (input.hasRemaining()) channel.write(input);
+        while (input.hasRemaining()) {
+            if (channel.write(input) == 0) throw new IOException("Region file write made no progress");
+        }
     }
 
     private record Region(int x, int z) {

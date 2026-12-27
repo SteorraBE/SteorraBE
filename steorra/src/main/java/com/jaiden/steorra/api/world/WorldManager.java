@@ -30,6 +30,10 @@ public final class WorldManager implements AutoCloseable {
         return Optional.ofNullable(byId.get(Objects.requireNonNull(id, "id")));
     }
 
+    public synchronized boolean isRegistered(World world) {
+        return world != null && byId.get(world.id()) == world;
+    }
+
     public synchronized World world(String name) {
         return find(name).orElseThrow(() -> new IllegalArgumentException("Unknown world " + name));
     }
@@ -56,8 +60,8 @@ public final class WorldManager implements AutoCloseable {
             throw new IllegalStateException("Cannot unload the default world while other worlds remain loaded");
         }
         world.close(save);
-        byName.remove(name);
-        byId.remove(world.id());
+        byName.remove(name, world);
+        byId.remove(world.id(), world);
         if (world == defaultWorld) defaultWorld = null;
         return true;
     }

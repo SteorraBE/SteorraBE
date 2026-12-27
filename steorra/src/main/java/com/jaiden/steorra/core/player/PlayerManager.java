@@ -158,9 +158,6 @@ public final class PlayerManager implements AutoCloseable {
 
     public void savePlayer(SteorraPlayer player) {
         if (dataStore == null) return;
-
-        synchronized (player) {
-            if (!player.closed()) dataStore.save(PlayerData.capture(player));
-        }
+        player.saveIfOpen(dataStore);
     }
 }

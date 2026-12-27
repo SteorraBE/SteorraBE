@@ -132,7 +132,7 @@ public final class FluidFlow {
 
     private boolean canFlowDown(BlockPosition pos, Fluid fluid) {
         BlockState below = read(BlockAttachments.below(pos));
-        return isAir(below) || Fluid.of(below) == fluid && depth(below) != 0;
+        return below != null && (isAir(below) || Fluid.of(below) == fluid && depth(below) != 0);
     }
 
     private void scheduleSides(BlockPosition pos, int delay) {

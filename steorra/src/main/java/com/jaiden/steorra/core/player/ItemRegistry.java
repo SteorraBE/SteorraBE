@@ -389,26 +389,29 @@ public final class ItemRegistry {
 
     private static List<Material> loadMaterials() {
         var result = new ArrayList<>(LEGACY);
-        try (var reader = new BufferedReader(new InputStreamReader(
-                ItemRegistry.class.getResourceAsStream("/bedrock/1.26.70/items.tsv"), StandardCharsets.UTF_8))) {
-            for (String row; (row = reader.readLine()) != null;) {
-                String[] fields = row.split("\t");
-                String name = "minecraft:" + fields[0];
-                int id = Integer.parseInt(fields[1]);
-                if (VANILLA_IDS.put(name, id) != null) throw new IOException("Duplicate vanilla ID " + name);
-                String[] spec = fields[2].split(" ");
-                if (spec[0].equals("legacy") || spec[0].equals("protocol")) continue;
-                if (spec[0].equals("solid")) SOLID_BLOCKS.add(fields[0]);
-                result.add(switch (spec[0]) {
-                    case "solid", "block" -> new Material(name, id);
-                    case "item" -> new Material(name, id, Integer.parseInt(spec[1]));
-                    case "durable" -> new Material(name, id, 0, 0, MiningTool.HAND, Integer.parseInt(spec[1]), false, 1);
-                    case "food" -> new Material(name, id, Integer.parseInt(spec[1]), Float.parseFloat(spec[2]));
-                    case "armor" -> armor(fields[0], id, Integer.parseInt(spec[1]));
-                    case "tool" -> new Material(name, id, new MiningTool(MiningTool.ToolType.valueOf(spec[1]),
-                            Integer.parseInt(spec[2]), Float.parseFloat(spec[3])), Integer.parseInt(spec[4]));
-                    default -> throw new IOException("Invalid material " + name);
-                });
+        String path = "/bedrock/1.26.70/items.tsv";
+        try (var stream = ItemRegistry.class.getResourceAsStream(path)) {
+            if (stream == null) throw new IOException("Missing Bedrock resource " + path);
+            try (var reader = new BufferedReader(new InputStreamReader(stream, StandardCharsets.UTF_8))) {
+                for (String row; (row = reader.readLine()) != null;) {
+                    String[] fields = row.split("\t");
+                    String name = "minecraft:" + fields[0];
+                    int id = Integer.parseInt(fields[1]);
+                    if (VANILLA_IDS.put(name, id) != null) throw new IOException("Duplicate vanilla ID " + name);
+                    String[] spec = fields[2].split(" ");
+                    if (spec[0].equals("legacy") || spec[0].equals("protocol")) continue;
+                    if (spec[0].equals("solid")) SOLID_BLOCKS.add(fields[0]);
+                    result.add(switch (spec[0]) {
+                        case "solid", "block" -> new Material(name, id);
+                        case "item" -> new Material(name, id, Integer.parseInt(spec[1]));
+                        case "durable" -> new Material(name, id, 0, 0, MiningTool.HAND, Integer.parseInt(spec[1]), false, 1);
+                        case "food" -> new Material(name, id, Integer.parseInt(spec[1]), Float.parseFloat(spec[2]));
+                        case "armor" -> armor(fields[0], id, Integer.parseInt(spec[1]));
+                        case "tool" -> new Material(name, id, new MiningTool(MiningTool.ToolType.valueOf(spec[1]),
+                                Integer.parseInt(spec[2]), Float.parseFloat(spec[3])), Integer.parseInt(spec[4]));
+                        default -> throw new IOException("Invalid material " + name);
+                    });
+                }
             }
         } catch (IOException e) {
             throw new ExceptionInInitializerError(e);

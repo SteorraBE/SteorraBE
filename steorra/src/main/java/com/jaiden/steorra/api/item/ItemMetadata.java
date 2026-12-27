@@ -14,13 +14,13 @@ public record ItemMetadata(String customId, String name, List<String> lore, Comp
             CompoundTag.empty(), Map.of(), false, false, 0, null, 0);
 
     public ItemMetadata {
-        customId = Objects.requireNonNull(customId, "customId");
-        name = Objects.requireNonNull(name, "name");
+        Objects.requireNonNull(customId, "customId");
+        Objects.requireNonNull(name, "name");
         if (!customId.isEmpty() && !customId.matches("[a-z0-9_.-]+:[a-z0-9_./-]+"))
             throw new IllegalArgumentException("Custom item ID must be namespace:path");
         lore = List.copyOf(lore);
-        persistentData = Objects.requireNonNull(persistentData, "persistentData");
-        customNbt = Objects.requireNonNull(customNbt, "customNbt");
+        Objects.requireNonNull(persistentData, "persistentData");
+        Objects.requireNonNull(customNbt, "customNbt");
         enchantments = Map.copyOf(enchantments);
         if (name.length() > 256 || lore.size() > 32 || lore.stream().anyMatch(line -> line.length() > 256))
             throw new IllegalArgumentException("Item display text is too long");

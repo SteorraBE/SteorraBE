@@ -350,7 +350,8 @@ public final class PlayerCollision {
     }
 
     private static boolean intersectsDoor(Probe body, BlockState state, int x, int y, int z) {
-        int direction = CARDINAL_DIRECTIONS.indexOf(state.properties().getOrDefault("minecraft:cardinal_direction", "south"));
+        if (!(state.properties().getOrDefault("minecraft:cardinal_direction", "south") instanceof String facing)) return false;
+        int direction = CARDINAL_DIRECTIONS.indexOf(facing);
         if (direction < 0) return false;
         if (Boolean.TRUE.equals(state.properties().get("open_bit"))) {
             direction = (direction + (Boolean.TRUE.equals(state.properties().get("door_hinge_bit")) ? 3 : 1)) % 4;

@@ -37,8 +37,8 @@ public final class SubChunk {
         PaletteStorage layer = blockLayers.getFirst();
         int old = layer.get(index);
         if (old == stateId) return;
-        if (old == airStateId && stateId != airStateId) nonAirBlockCount++;
-        if (old != airStateId && stateId == airStateId) nonAirBlockCount--;
+        if (old == airStateId) nonAirBlockCount++;
+        else if (stateId == airStateId) nonAirBlockCount--;
         layer.set(index, stateId);
         markDirty();
     }
