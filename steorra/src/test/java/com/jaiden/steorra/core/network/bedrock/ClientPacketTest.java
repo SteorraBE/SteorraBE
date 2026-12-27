@@ -148,6 +148,82 @@ class ClientPacketTest {
     }
 
     @Test
+    void armorVisibilityChangesMetadataOnly() {
+        var before = session.player.inventory();
+        session.hazards.air = 83;
+        for (int hidden : new int[]{1, 0}) {
+            transport.sent.clear();
+            receive(0x16c, hidden);
+            receive(0x16c, hidden);
+            assertEquals(1, transport.sent.size());
+            assertEquals(83, session.hazards.air);
+            assertEquals(hidden == 1, session.playerSnapshot().metadata().hideArmor());
+            assertEquals(before, session.player.inventory());
+            var bytes = BedrockPacketCodec.encode(session.movement.lastActorData);
+            try {
+                assertEquals(1, BedrockBinary.readUnsignedVarLong(bytes));
+                assertEquals(6, BedrockBinary.readUnsignedVarInt(bytes));
+                bytes.skipBytes(3);
+                BedrockBinary.readVarLong(bytes);
+                assertEquals(139, BedrockBinary.readUnsignedVarInt(bytes));
+                assertEquals(7, BedrockBinary.readUnsignedVarInt(bytes));
+                assertEquals(7, bytes.readUnsignedByte());
+                assertEquals(hidden * 16, BedrockBinary.readVarLong(bytes));
+            } finally {
+                bytes.release();
+            }
+        }
+        assertThrows(IllegalArgumentException.class, () -> receive(0x16c, 2));
+        assertThrows(IllegalArgumentException.class, () -> receive(0x16c, 1, 0));
+    }
+
+    @Test
+    void furnacePreferencesAreScopedAndReplayedOnOpen() {
+        receive(0x15f, 1, 8, 1, 4);
+        receive(0x15f, 2, 0, 0, 0);
+        var options = new BedrockInventory.FurnaceOptions(1, 4, true, 2);
+        assertEquals(options, session.inventory.furnaceOptions);
+        assertThrows(IllegalArgumentException.class, () -> receive(0x15f, 1, 12, 1, 4));
+        assertThrows(IllegalArgumentException.class, () -> receive(0x15f, 1, 8, 1, 6));
+        assertThrows(IllegalArgumentException.class, () -> receive(0x15f, 1, 8, 1));
+        world.setBlockState(8, 63, 8, DATA.blockStates().type("minecraft:furnace").defaultState());
+        session.storage = new com.jaiden.steorra.core.gameplay.BuildingStorage(world, null);
+        session.inventory.openBlockInventory(new BlockPosition(8, 63, 8), SessionInventory.ContainerKind.FURNACE);
+        assertTrue(transport.sent.stream().anyMatch(b -> Arrays.equals(b, BedrockBatch.encode(options, true))));
+    }
+
+    @Test
+    void onlySuccessfulPearlsConsumeItemsAndStartCooldown() {
+        session.playerTracker = new BedrockPlayerTracker();
+        var pearls = new BuildingInventory.Stack(ItemRegistry.materialIndex(ItemRegistry.ENDER_PEARL_ID), 3);
+        session.player.setActiveInventory(BuildingInventory.empty().withSlot(0, pearls).withSlot(1, pearls));
+        var use = new BedrockInventory.ItemUse(1, new BedrockBinary.BlockPosition(0, 0, 0), 0, 0, 0,
+                BedrockBuilding.stack(world, pearls, DATA.runtimeIds()));
+        var cooldown = new BedrockInventory.ItemCooldown("ender_pearl", 20);
+        var encoded = BedrockPacketCodec.encode(cooldown);
+        try {
+            assertEquals(0xb0, cooldown.packetId());
+            assertEquals("0b656e6465725f706561726c28", ByteBufUtil.hexDump(encoded));
+        } finally {
+            encoded.release();
+        }
+        session.projectiles.handleThrow(use, Float.NaN, 0, 100_000_000L);
+        assertEquals(3, session.player.heldItem().count());
+        assertFalse(transport.sent.stream().anyMatch(b -> Arrays.equals(b, BedrockBatch.encode(cooldown, true))));
+        session.projectiles.handleThrow(use, 0, 0, 100_000_000L);
+        assertEquals(2, session.player.heldItem().count());
+        assertTrue(transport.sent.stream().anyMatch(b -> Arrays.equals(b, BedrockBatch.encode(cooldown, true))));
+        session.player.selectHotbarSlot(1);
+        var otherSlot = new BedrockInventory.ItemUse(1, use.clickedBlock(), 0, 1, 0, use.item());
+        for (int i = 0; i < 19; i++) session.projectiles.tickCooldowns();
+        session.projectiles.handleThrow(otherSlot, 0, 0, 1_050_000_000L);
+        assertEquals(3, session.player.heldItem().count());
+        session.projectiles.tickCooldowns();
+        session.projectiles.handleThrow(otherSlot, 0, 0, 1_100_000_000L);
+        assertEquals(2, session.player.heldItem().count());
+    }
+
+    @Test
     void emotesUseServerIdentityAndTrackedViewers() {
         var tracker = new BedrockPlayerTracker();
         session.playerTracker = tracker;

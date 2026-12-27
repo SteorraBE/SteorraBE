@@ -10,6 +10,9 @@ This patch targets [Bedrock protocol 2259](https://github.com/Mojang/bedrock-pro
 | 0x133 SetPlayerInventoryOptions | Retains inventory tabs, filtering and layout for the current session. Reconnecting resets these preferences. |
 | 0x8A Emote | Checks the actor and duration. Rebuilds the sender identity and flags before relaying to viewers tracking the player in the same world. |
 | 0x98 EmoteList | Stores up to six equipped UUIDs and supplies them to new viewers when the player becomes visible. |
+| 0x16C PlayerToggleArmorVisibilityRequest | Changes the armor rendering flag for the player and their viewers. Equipment and protection stay unchanged. |
+| 0x15F SetPlayerFurnaceOptions | Restores the recipe tab, filter and layout when a regular furnace reopens in this session. Other furnace types are ignored. |
+| 0xB0 PlayerStartItemCooldown | Starts a 20-tick ender pearl cooldown after a successful launch. The server enforces it across hotbar slots. |
 | 0x73 NetworkStackLatency | Replies to flagged requests during play with the same timestamp and the flag cleared. Limits replies to four per second. |
 
 The server ignores inbound MovePlayer, UpdateBlock, LevelEvent, SetActorMotion, SetActorLink, SetHealth, SetSpawnPosition and ChangeDimension. Movement comes from PlayerAuthInput. Unknown packet IDs still use the rate-limited diagnostic log.
@@ -22,3 +25,6 @@ ClientPacketTest exercises packet bytes and simulated sessions. Use real clients
 2. Double-tap jump in creative, stop flying and switch to survival. Verify the client follows the mode change.
 3. Change inventory tabs and filters, close the inventory and reopen it.
 4. Equip and play an emote with a second player nearby. Repeat after the viewer comes back into range and after the viewer moves to another world.
+5. Toggle armor visibility near a second player. Check both views and confirm the gear stays equipped.
+6. Reopen a furnace after changing its filter and recipe tab.
+7. Throw an ender pearl and immediately try another stack. Check the cooldown overlay and item count.
