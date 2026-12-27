@@ -3,6 +3,7 @@ package com.jaiden.steorra.api.command.defaults;
 import com.jaiden.steorra.api.command.CommandNode;
 import com.jaiden.steorra.api.command.CommandContext;
 import com.jaiden.steorra.core.Server;
+import com.jaiden.steorra.core.BuildInfo;
 
 public class VersionCommand extends CommandNode {
     public VersionCommand() {
@@ -12,7 +13,7 @@ public class VersionCommand extends CommandNode {
     @Override
     public void execute(CommandContext context) {
         Server server = Server.getInstance();
-        context.getSender().sendMessage("§eRunning Steorra (BedrockD) §f" + Server.VERSION);
+        context.getSender().sendMessage("§e" + BuildInfo.summary());
         if (server != null) {
             context.getSender().sendMessage("§7Uptime: §f" + formatDuration(server.getUptimeMillis())
                     + " §7| Tick: §f#" + server.getTickCount());

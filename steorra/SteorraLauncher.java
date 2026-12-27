@@ -12,20 +12,20 @@ import static java.nio.file.StandardCopyOption.*;
 public class SteorraLauncher {
     private static final Path STATE = Path.of(".steorra-launcher");
     private static final Path PREVIOUS = STATE.resolve("previous.jar");
-    private static final Pattern NAME = Pattern.compile("steorra-([0-9]+)\\.([0-9]+)\\.([0-9]+)(?:-(alpha|beta|rc|phase)\\.?([0-9]+))?\\.jar");
+    private static final Pattern NAME = Pattern.compile("steorra-([0-9]+)\\.([0-9]+)\\.([0-9]+)(?:-(dev|alpha|beta|rc|phase)\\.?([0-9]+))?\\.jar");
     private static final int TIMEOUT = Integer.getInteger("steorra.startupSeconds", 180);
 
     public static void main(String[] args) throws Exception {
         if (TIMEOUT <= 0) throw new IllegalArgumentException("Startup timeout must be positive");
-        if (args.length < 1 || args.length > 2 || args.length == 2 && !args[1].equals("--rollback"))
+        if (args.length > 1 || args.length == 1 && !args[0].equals("--rollback"))
             throw new IllegalArgumentException("Usage: start.bat [--rollback]");
         Files.createDirectories(STATE);
         try (var channel = FileChannel.open(STATE.resolve("lock"), StandardOpenOption.CREATE, StandardOpenOption.WRITE);
              var lock = channel.tryLock()) {
             if (lock == null) throw new IOException("A launcher is already running in this directory.");
-            var active = locate(args[0]);
+            var active = locate();
             int code;
-            boolean rollback = args.length == 2;
+            boolean rollback = args.length == 1;
             do {
                 code = launch(active, rollback);
                 rollback = false;
@@ -34,12 +34,19 @@ public class SteorraLauncher {
         }
     }
 
-    private static Path locate(String version) throws IOException {
-        String name = "steorra-" + version + ".jar";
-        if (!NAME.matcher(name).matches()) throw new IOException("Invalid server version " + version);
-        for (Path dir : List.of(Path.of("target"), Path.of("."))) {
-            Path exact = dir.resolve(name);
+    private static Path locate() throws IOException {
+        Path installed = Path.of("Steorra.jar");
+        if (Files.isRegularFile(installed) || Files.isRegularFile(staged(installed))) return installed;
+        Path pom = Path.of("pom.xml");
+        if (Files.isRegularFile(pom)) {
+            var match = Pattern.compile("<artifactId>steorra</artifactId>\\s*<version>([^<]+)</version>")
+                    .matcher(Files.readString(pom));
+            if (!match.find()) throw new IOException("Cannot determine the Maven server version.");
+            String name = "steorra-" + match.group(1) + ".jar";
+            if (!NAME.matcher(name).matches()) throw new IOException("Invalid server version in pom.xml");
+            Path exact = Path.of("target", name);
             if (Files.isRegularFile(exact) || Files.isRegularFile(staged(exact))) return exact;
+            throw new IOException("Missing " + exact + ". Run ..\\mvnw.cmd package from this folder or install Steorra.jar.");
         }
         List<Path> candidates = new ArrayList<>();
         for (Path dir : List.of(Path.of("target"), Path.of("."))) {
@@ -49,8 +56,8 @@ public class SteorraLauncher {
                     .forEach(candidates::add);
             }
         }
-        if (candidates.isEmpty()) throw new IOException("Missing " + name + ". Place it beside start.bat or build it in target.");
-        if (candidates.size() != 1) throw new IOException("Expected " + name + ". Multiple alternatives found: " + candidates);
+        if (candidates.isEmpty()) throw new IOException("Place Steorra.jar beside start.bat.");
+        if (candidates.size() != 1) throw new IOException("Rename the desired JAR to Steorra.jar. Multiple alternatives found: " + candidates);
         return candidates.getFirst();
     }
 

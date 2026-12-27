@@ -189,6 +189,7 @@ public class Server {
             throw new IllegalStateException("Another server instance is already active");
         }
         logInfo("Steorra Server starting...");
+        logInfo(BuildInfo.summary());
         startTimeMillis = System.currentTimeMillis();
         try {
             guard = new RunGuard(Path.of("."));
@@ -915,7 +916,7 @@ public class Server {
 
     private static String implementationVersion() {
         String version = Server.class.getPackage().getImplementationVersion();
-        return version == null || version.isBlank() ? "0.1.9" : version;
+        return version == null || version.isBlank() ? "local" : version;
     }
 
     private void runConsole() {

@@ -2,10 +2,10 @@
 
 ## Run and update on Windows
 
-Use a JDK 21 or newer. The launcher uses the JDK source-file runner. Extract the Windows ZIP into a dedicated directory and keep `start.bat`, `SteorraLauncher.java` and the shaded server JAR together. For a source checkout run `mvnw.cmd package` at the repository root, then run `steorra\start.bat`. The batch file selects its matching server JAR from `target` first, then the launcher directory. With no exact match, it accepts a single versioned server JAR. Ambiguous alternatives, missing files and unshaded JARs fail with a diagnostic.
+Use a JDK 21 or newer. Extract the entire Windows ZIP into a dedicated folder. Keep `Steorra.jar`, `start.bat` and `SteorraLauncher.java` together. The installed JAR takes precedence. For a source checkout, run `mvnw.cmd package` at the repository root, then run `steorra\start.bat`. The launcher reads the Maven project version and selects that exact build in `target`. Without a project or installed JAR it accepts a single legacy versioned JAR. It refuses to guess between multiple candidates.
 
 1. Back up the complete stopped server before an upgrade. Save the previous distribution separately.
-2. For a staged update, use a trusted shaded JAR. Copy it beside the active JAR under the **active filename** plus `.next`, for example `target\steorra-0.1.19.jar.next`. Finish copying before issuing `restart`. Keep the filename even if the version inside changes. Do not replace launcher files while a server is running.
+2. For a staged update, use a trusted shaded JAR. Copy it beside the active JAR under the **active filename** plus `.next`, for example `Steorra.jar.next`. Finish copying before issuing `restart`. Keep the filename even if the version inside changes. Do not replace launcher files while a server is running.
 3. On launch or restart, the launcher runs an isolated copy. The update must pass JAR checks and print the Steorra startup message within 180 seconds. Only then does the launcher promote it and retain the replaced JAR in `.steorra-launcher/previous.jar`. Exit 42 requests another launch. A normal stop ends the launcher.
 4. If the staged update fails validation, exits early or times out, the launcher quarantines the unchanged candidate and retries the original JAR once. If no original exists, startup fails. A crash after the startup message does not trigger a downgrade. Confirm plugins and worlds are healthy after startup.
 5. For a manual rollback, stop the server, set aside any pending `.next` and run `start.bat --rollback`. This consumes the retained backup after successful startup. Rollback restores the executable only. It cannot undo changes to worlds, configuration, players or plugins. Restore the matching data backup if an update changes their formats.
@@ -14,11 +14,7 @@ Keep the installation on a filesystem that supports atomic replacement. Avoid re
 
 ## Release controls
 
-The next qualifying main push from 0.1.19 targets 1.2.0. Later stable pushes resume patch increments starting with 1.2.1. A head commit containing `[skip release]` skips automatic releases. In GitHub Actions select **Steorra Release**, **Run workflow**, branch **main**. Enter a version without the v prefix. Leave **dry_run** selected to build the server, plugin API and Windows bundle without pushing a commit, tag, release or package. Review those artifacts before running again with dry run cleared.
-
-Use 1.2.0 to preview the next automatic release. For subsequent prereleases, use increasing versions such as 1.3.0-alpha.1, 1.3.0-beta.1 and 1.3.0-rc.1. Once on a prerelease, ordinary pushes produce previews. Dispatch the next prerelease or the matching stable version explicitly. The workflow pushes the version commit and tag together. Publishing GitHub Releases and Packages happens separately after that push.
-
-Run `python .github/release.py --version 0.2.0-alpha.1` locally to check a proposed version without editing files. The workflow's `--prepare` option modifies Maven, launcher and plugin references in its checkout.
+Pushes to main and pull requests build development artifacts only. Publish beta or stable versions manually in **Actions → Steorra Release → Run workflow**. See [versioning and releases](releases.md) for dry runs, compatibility and checksums.
 
 ## Local verification
 

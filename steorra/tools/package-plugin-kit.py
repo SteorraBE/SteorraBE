@@ -14,9 +14,9 @@ server = root / "steorra"
 starter = root / "plugin-starter"
 version = re.search(r"<version>([^<]+)</version>", (server / "pom.xml").read_text()).group(1)
 api = re.search(r'VERSION = "([^"]+)"', (server / "src/main/java/com/jaiden/steorra/api/plugin/PluginApi.java").read_text()).group(1)
-artifact = f"steorra-api-{api}"
+artifact = f"steorra-api-{version}"
 folder = f"Steorra-API-{api}-Plugin-Kit"
-repository = f"{folder}/repo/com/jaiden/steorra/steorra-api/{api}"
+repository = f"{folder}/repo/com/jaiden/steorra/steorra-api/{version}"
 jar = (server / f"target/steorra-{version}-plugin-api.jar").read_bytes()
 pom = (starter / "pom.xml").read_text()
 pom = re.sub(r"<repositories>.*?</repositories>", """<repositories>
@@ -25,13 +25,12 @@ pom = re.sub(r"<repositories>.*?</repositories>", """<repositories>
             <url>file:///${project.basedir}/repo</url>
         </repository>
     </repositories>""", pom, flags=re.S)
-pom = pom.replace("<artifactId>steorra</artifactId>", "<artifactId>steorra-api</artifactId>").replace(
-    f"<version>{version}</version>", f"<version>{api}</version>")
+pom = pom.replace("<artifactId>steorra</artifactId>", "<artifactId>steorra-api</artifactId>")
 provided = f"""<project xmlns="http://maven.apache.org/POM/4.0.0">
     <modelVersion>4.0.0</modelVersion>
     <groupId>com.jaiden.steorra</groupId>
     <artifactId>steorra-api</artifactId>
-    <version>{api}</version>
+    <version>{version}</version>
 </project>
 """
 sources = BytesIO()
@@ -40,7 +39,7 @@ with ZipFile(sources, "w", ZIP_DEFLATED) as archive:
     for path in sorted((source / "com/jaiden/steorra/api").rglob("*.java")):
         archive.write(path, path.relative_to(source).as_posix())
 
-output = (server / "release" if args.release else root / "dist") / f"{folder}.zip"
+output = server / "release" / f"Steorra-API-{version}-Plugin-Kit.zip" if args.release else root / "dist" / f"{folder}.zip"
 output.parent.mkdir(exist_ok=True)
 with ZipFile(output, "w", ZIP_DEFLATED) as kit:
     for suffix, data in [(".jar", jar), (".pom", provided.encode()), ("-sources.jar", sources.getvalue())]:

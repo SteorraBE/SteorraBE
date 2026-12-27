@@ -1,5 +1,7 @@
-"""Prepare a release in a disposable checkout. Never commits, tags or publishes."""
+"""Plan and package Steorra builds. Publishing is restricted to the manual workflow."""
 import argparse
+import hashlib
+import json
 import os
 from pathlib import Path
 import re
@@ -10,62 +12,92 @@ from zipfile import ZipFile, ZIP_DEFLATED
 ROOT = Path(__file__).resolve().parents[1]
 SERVER = ROOT / "steorra"
 POM = SERVER / "pom.xml"
-LAUNCHER = SERVER / "start.bat"
-STAGES = ["alpha", "beta", "rc", "stable"]
+STARTER = ROOT / "plugin-starter/pom.xml"
+CONFIG = ROOT / "version.properties"
+JAVA = SERVER / "src/main/java/com/jaiden/steorra"
+NETWORK = JAVA / "core/network"
+NUMBER = r"(?:0|[1-9][0-9]*)"
+BASE = rf"{NUMBER}\.{NUMBER}\.{NUMBER}"
 
 
-def parse(text):
-    number = r"(0|[1-9]\d*)"
-    match = re.fullmatch(rf"{number}\.{number}\.{number}(?:-(alpha|beta|rc)\.([1-9]\d*))?", text, re.ASCII)
-    if not match:
-        raise ValueError(f"Invalid version {text!r}")
-    major, minor, patch, stage, index = match.groups()
-    return int(major), int(minor), int(patch), STAGES.index(stage or "stable"), int(index or 0)
+def git(*args):
+    return subprocess.check_output(["git", *args], cwd=ROOT, text=True).strip()
 
 
-def choose(current, requested):
-    if current == "0.1.19" and requested in ("", "1.2.0"):
-        return "1.2.0"
-    old = parse(current)
-    major, minor, patch = old[:3]
-    if not requested:
-        if old[3] != 3:
-            raise ValueError("Prerelease in progress. Choose an explicit version.")
-        requested = f"{major}.{minor}.{patch + 1}"
-    new = parse(requested)
-    allowed = {(major, minor, patch+1), (major, minor+1, 0)} if old[3] == 3 else {old[:3]}
-    if new <= old or new[:3] not in allowed:
-        raise ValueError(f"Invalid release transition {current} -> {requested}")
-    return requested
+def config():
+    values = dict(line.strip().split("=", 1) for line in CONFIG.read_text().splitlines() if line.strip())
+    target, api = values["server.version"], values["api.version"]
+    if not re.fullmatch(BASE, target) or not re.fullmatch(rf"{NUMBER}\.{NUMBER}", api):
+        raise ValueError("Invalid version.properties")
+    return target, api
+
+
+def bump(previous, kind):
+    major, minor, patch = map(int, previous.split("."))
+    return {"major": f"{major+1}.0.0", "minor": f"{major}.{minor+1}.0",
+            "patch": f"{major}.{minor}.{patch+1}"}[kind]
+
+
+def plan(target, kind, number, tags):
+    stable = [t[1:] for t in tags if re.fullmatch("v" + BASE, t)]
+    if not stable:
+        raise ValueError("Fetch the stable release tags before planning a build")
+    previous = max(stable, key=lambda s: tuple(map(int, s.split("."))))
+    choices = {key: bump(previous, key) for key in ("patch", "minor", "major")}
+    if target not in choices.values():
+        raise ValueError(f"Development target {target} must follow v{previous}")
+    if kind == "development":
+        if number < 1:
+            raise ValueError("A positive build number is required")
+        version = f"{target}-dev.{number}"
+    elif kind == "beta":
+        prefix = f"v{target}-beta."
+        last = max((int(t[len(prefix):]) for t in tags if t.startswith(prefix)
+                    and t[len(prefix):].isdigit()), default=0)
+        version = f"{target}-beta.{last+1}"
+    else:
+        version = choices[kind]
+        if version != target:
+            raise ValueError(f"{kind} would publish {version}, but the configured target is {target}. "
+                             "Change server.version and run --sync first.")
+    if "v" + version in tags:
+        raise ValueError(f"Tag v{version} already exists")
+    return version, "v" + previous
 
 
 def project_version():
     return ElementTree.parse(POM).findtext("{*}version").strip()
 
 
-def prepare(current, version):
-    paths = [POM, ROOT / "plugin-starter/pom.xml", ROOT / "docs/plugins.md", LAUNCHER]
-    edits = {}
-    for path in paths:
-        text = path.read_bytes()
-        if path == LAUNCHER:
-            old = f"SteorraLauncher.java {current} %*".encode()
-            if text.count(old) != 1:
-                raise ValueError("Launcher version mismatch")
-            edits[path] = text.replace(old, f"SteorraLauncher.java {version} %*".encode())
-        else:
-            pattern = rb"(<artifactId>steorra</artifactId>\s*<version>)" + re.escape(current.encode()) + rb"</version>"
-            edits[path], count = re.subn(pattern, lambda m: m[1]+version.encode()+b"</version>", text)
-            if count != 1:
-                raise ValueError(f"Expected one Steorra {current} reference in {path}")
-    for path, text in edits.items():
-        path.write_bytes(text)
+def replace(path, pattern, value):
+    original = path.read_text(encoding="utf-8")
+    updated, count = re.subn(pattern, lambda m: m[1] + value + m[2], original)
+    if count != 1:
+        raise ValueError(f"Expected one version reference in {path}")
+    if original != updated:
+        path.write_text(updated, encoding="utf-8")
+
+
+ARTIFACT = r"(<artifactId>steorra</artifactId>\s*<version>)[^<]+(</version>)"
+
+
+def sync(version, api, metadata=None):
+    default = {"channel": "development", "build": "local", "commit": "local", "network": "local"}
+    for key, value in default.items():
+        prop = "steorra." + key
+        replace(POM, f"(<{re.escape(prop)}>)[^<]+(</{re.escape(prop)}>)",
+                str(metadata[key]) if metadata else value)
+    for path in (POM, STARTER):
+        replace(path, ARTIFACT, version)
+    replace(POM, r"(<Steorra-Plugin-API>)[^<]+(</Steorra-Plugin-API>)", api)
+    replace(JAVA / "api/plugin/PluginApi.java", r'(String VERSION = ")[^"]+(")', api)
+    replace(ROOT / "plugin-starter/src/main/resources/plugin.yml", r"(api-version: ')[^']+(')", api)
 
 
 def package(version):
+    if not re.fullmatch(BASE + rf"(?:-(?:beta|dev)\.{NUMBER})?", version) or project_version() != version:
+        raise ValueError("Build version does not match Maven")
     name = f"steorra-{version}"
-    if project_version() != version or f"SteorraLauncher.java {version} %*" not in LAUNCHER.read_text():
-        raise ValueError("Launcher and Maven versions must agree")
     target = SERVER / "target"
     output = SERVER / "release"
     output.mkdir(exist_ok=True)
@@ -73,38 +105,81 @@ def package(version):
     with ZipFile(jar) as archive:
         for entry in ("com/jaiden/steorra/core/Server.class", "io/netty/util/concurrent/DefaultPromise.class"):
             archive.getinfo(entry)
-        if f"Implementation-Version: {version}\n" not in archive.read("META-INF/MANIFEST.MF").decode().replace("\r\n","\n"):
+        manifest = archive.read("META-INF/MANIFEST.MF").decode().replace("\r\n", "\n").replace("\n ", "")
+        attrs = dict(line.split(": ", 1) for line in manifest.splitlines() if ": " in line)
+        if attrs["Implementation-Version"] != version:
             raise ValueError("Server manifest version mismatch")
+    api = config()[1]
+    with ZipFile(target / f"{name}-plugin-api.jar") as archive:
+        if f"Steorra-Plugin-API: {api}\n" not in archive.read("META-INF/MANIFEST.MF").decode().replace("\r\n", "\n"):
+            raise ValueError("Plugin API version mismatch")
     for suffix in ("", "-plugin-api", "-sources", "-javadoc"):
         file = target / f"{name}{suffix}.jar"
-        if file.exists() or suffix in ("", "-plugin-api"):
+        if file.exists():
             (output / file.name).write_bytes(file.read_bytes())
     with ZipFile(output / f"{name}-windows.zip", "w", ZIP_DEFLATED) as bundle:
-        for file in (jar, LAUNCHER, SERVER / "SteorraLauncher.java", ROOT / "LICENSE"):
+        bundle.write(jar, "Steorra.jar")
+        for file in (SERVER / "start.bat", SERVER / "SteorraLauncher.java", ROOT / "LICENSE"):
             bundle.write(file, file.name)
+    protocol = (NETWORK / "bedrock/BedrockProtocol.java").read_text()
+    info = {key.lower(): attrs["Steorra-" + key] for key in ("Build", "Commit", "Network", "Channel")}
+    info.update(version=version, api=api, minecraft=re.search(r'MINECRAFT_VERSION = "([^"]+)"', protocol)[1],
+                protocol=int(re.search(r"PROTOCOL_VERSION = (\d+)", protocol)[1]))
+    expected = "development" if "-dev." in version else "beta" if "-beta." in version else "stable"
+    if info["channel"] != expected:
+        raise ValueError("Manifest channel mismatch")
+    (output / "build.json").write_text(json.dumps(info, indent=2) + "\n")
+
+
+def checksums():
+    output = SERVER / "release"
+    files = sorted(p for p in output.iterdir() if p.is_file() and p.name != "SHA256SUMS")
+    lines = []
+    for file in files:
+        with file.open("rb") as stream:
+            digest = hashlib.file_digest(stream, "sha256").hexdigest()
+        lines.append(f"{digest}  {file.name}\n")
+    (output / "SHA256SUMS").write_text("".join(lines), encoding="ascii", newline="\n")
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--kind", choices=["development", "beta", "patch", "minor", "major"], default="development")
+    parser.add_argument("--number", type=int, default=int(os.getenv("GITHUB_RUN_NUMBER", "1")))
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--sync", action="store_true")
+    mode.add_argument("--prepare", action="store_true")
+    mode.add_argument("--advance", action="store_true")
+    mode.add_argument("--package", metavar="VERSION")
+    mode.add_argument("--checksums", action="store_true")
+    args = parser.parse_args()
+    target, api = config()
+    if args.sync:
+        return sync(target + "-dev.0", api)
+    if args.package:
+        return package(args.package)
+    if args.checksums:
+        return checksums()
+    if args.advance:
+        if project_version() != target:
+            raise ValueError("Only advance after preparing a stable release")
+        replace(ROOT / "docs/plugins.md", ARTIFACT, target)
+        next_target = bump(target, "patch")
+        replace(CONFIG, r"(?m)^(server\.version=)[^\n]+($)", next_target)
+        return sync(next_target + "-dev.0", api)
+    version, previous = plan(target, args.kind, args.number, git("tag", "--list", "v*").splitlines())
+    channel = args.kind if args.kind in ("development", "beta") else "stable"
+    values = dict(version=version, previous=previous, channel=channel, build=args.number,
+                  commit=git("rev-parse", "--short=12", "HEAD"),
+                  network=git("rev-parse", "--short=12", "HEAD:" + NETWORK.relative_to(ROOT).as_posix()))
+    print(json.dumps(values))
+    if args.prepare:
+        sync(version, api, values)
+        if os.getenv("GITHUB_OUTPUT"):
+            with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
+                for key, value in values.items():
+                    print(f"{key}={value}", file=out)
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--version", default="")
-    parser.add_argument("--prepare", action="store_true")
-    parser.add_argument("--push", action="store_true", help="Build only on ordinary pushes during a prerelease")
-    parser.add_argument("--package", action="store_true")
-    args = parser.parse_args()
-    if args.package:
-        package(args.version)
-    else:
-        current = project_version()
-        preview = args.push and not args.version and parse(current)[3] != 3
-        version = current if preview else choose(current, args.version)
-        tag = "v"+version
-        if not preview and subprocess.check_output(["git", "tag", "--list", tag], cwd=ROOT).strip():
-            raise ValueError(f"{tag} already exists")
-        print(f"{current} -> {tag}")
-        if args.prepare and not preview:
-            prepare(current, version)
-        if os.getenv("GITHUB_OUTPUT"):
-            with open(os.environ["GITHUB_OUTPUT"], "a") as out:
-                print("preview="+str(preview).lower(), file=out)
-                print("version="+version, file=out)
-                print("prerelease="+str("-" in version).lower(), file=out)
+    main()

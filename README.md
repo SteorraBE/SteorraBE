@@ -21,6 +21,8 @@ git submodule update --init --recursive
 
 Run `mvnw.cmd package` on Windows or `sh mvnw package` on Linux and macOS. The server JAR is built in `steorra/target`. On Windows, launch it with [start.bat](steorra/start.bat) and keep [SteorraLauncher.java](steorra/SteorraLauncher.java) beside it. For a packaged installation, extract the entire Windows ZIP.
 
+Each push to main produces a development build. Beta and stable releases require a manual run. See [build numbers and release channels](docs/releases.md). Use `/version` to check the installed build, Bedrock protocol, plugin API and Network revision.
+
 See [Windows updates, rollback, release controls and benchmarks](docs/phase-1-foundation.md) and the [v0.2.0 roadmap](docs/roadmap-0.2.0.md).
 
 ## Import a Java or Bedrock world

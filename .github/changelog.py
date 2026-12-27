@@ -25,7 +25,7 @@ def render(history, overrides):
     summary = ""
     for sha, subject, body in history:
         subject = subject.replace("[skip release]", "").strip()
-        if re.match(r"^chore: release v\d", subject):
+        if re.match(r"^chore: (?:release v|open development after v)\d", subject):
             continue
         key = sha[:7]
         section, note, *intro = overrides.get(key, [classify(subject), subject])
