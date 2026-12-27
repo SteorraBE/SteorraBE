@@ -21,6 +21,12 @@ git submodule update --init --recursive
 
 Run `mvnw.cmd package` on Windows or `sh mvnw package` on Linux and macOS. The server JAR is built in `steorra/target`. On Windows, launch it with [start.bat](steorra/start.bat).
 
+## Import a Java or Bedrock world
+
+Use the [World Converter](https://api-docs-xi.vercel.app/converter/) to convert Overworld terrain to SteorraBE directly in your browser. Choose a Java world ZIP or Anvil regions (`.mca`), a Bedrock world (`.mcworld` or a ZIP containing `db/`), or a WorldPainter project (`.world`, beta). WorldPainter imports use simplified terrain and skip custom layers.
+
+The converter skips players, mobs, inventories and block entity data. Choose replacements for unmapped blocks before downloading. Review `conversion-report.txt` for blocks replaced with air and properties that changed. Back up your server before following the installation steps on the converter page.
+
 ## Networking changes
 
 The [network package](steorra/src/main/java/com/jaiden/steorra/core/network) is a Git submodule. Steorra builds it together with the server. Bedrock palettes and item data live in the [server resources](steorra/src/main/resources/bedrock).
