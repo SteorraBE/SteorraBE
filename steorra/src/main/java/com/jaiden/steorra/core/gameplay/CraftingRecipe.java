@@ -369,8 +369,8 @@ public final class CraftingRecipe {
         return String.join(" + ", ingredients.stream().map(ingredient -> ingredient.count() + " " + ingredient.label()).toList());
     }
 
-    public Result craft(BuildingInventory inventory, int crafts) {
-        if (crafts < 1 || crafts > MAX_CRAFTS) return new Result(inventory, "Choose between 1 and 64 crafts.");
+    public List<BuildingInventory.Stack> consumeIngredients(BuildingInventory inventory, int crafts) {
+        if (crafts < 1 || crafts > MAX_CRAFTS) return null;
         var remaining = new ArrayList<>(inventory.slots());
         for (Ingredient ingredient : ingredients) {
             int needed = ingredient.count() * crafts;
@@ -381,8 +381,15 @@ public final class CraftingRecipe {
                 remaining.set(slot, stack.withCount(stack.count() - consumed));
                 needed -= consumed;
             }
-            if (needed > 0) return new Result(inventory, "Missing ingredients. Each craft needs " + requirements() + ".");
+            if (needed > 0) return null;
         }
+        return remaining;
+    }
+
+    public Result craft(BuildingInventory inventory, int crafts) {
+        if (crafts < 1 || crafts > MAX_CRAFTS) return new Result(inventory, "Choose between 1 and 64 crafts.");
+        var remaining = consumeIngredients(inventory, crafts);
+        if (remaining == null) return new Result(inventory, "Missing ingredients. Each craft needs " + requirements() + ".");
         var crafted = new BuildingInventory(remaining, inventory.cursor());
         int maxStack = ItemRegistry.MATERIALS.get(output.materialIndex()).maxStackSize();
         for (int left = crafts * output.count(); left > 0; left -= maxStack) {

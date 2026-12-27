@@ -25,6 +25,7 @@ import com.jaiden.steorra.api.world.WorldSettings;
 import com.jaiden.steorra.api.world.generator.WorldGenerator;
 import com.jaiden.steorra.core.network.RakNetPacketHandler;
 import com.jaiden.steorra.core.network.NetworkPolicy;
+import com.jaiden.steorra.core.network.bedrock.packet.SkinPolicy;
 import com.jaiden.steorra.core.network.bedrock.BedrockPlayerTracker;
 import com.jaiden.steorra.core.network.bedrock.registry.BedrockBlockRuntimeRegistry;
 import com.jaiden.steorra.core.network.bedrock.registry.BedrockVanillaBlockData;
@@ -197,6 +198,7 @@ public class Server {
             if (guard.crashed()) logWarn("Unclean shutdown detected. Checking interrupted player saves and loading committed regions.");
             PlayerDataStore.prepare(Path.of("playerdata"), guard.crashed(), admin.migratePlayers());
             networkPolicy.access().open(Path.of("data", "access.properties"));
+            SkinPolicy.initialize();
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }

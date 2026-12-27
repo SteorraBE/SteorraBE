@@ -456,4 +456,107 @@ class ClientPacketTest {
             viewer.close();
         }
     }
+
+    private void craftRequest(int request, int type, int id, int times, int output, int source, int slot) {
+        var buf = Unpooled.buffer();
+        try {
+            buf.writeByte(1);
+            BedrockBinary.writeVarInt(buf, request);
+            buf.writeByte(source < 0 ? 2 : 3).writeByte(type).writeByte(type + 2);
+            BedrockBinary.writeUnsignedVarInt(buf, id);
+            if (type == 13) buf.writeIntLE(-1);
+            else buf.writeByte(times);
+            if (type == 11) buf.writeByte(0);
+            if (source >= 0) buf.writeByte(5).writeByte(5).writeByte(times).writeByte(source)
+                    .writeByte(0).writeByte(slot).writeIntLE(0);
+            buf.writeByte(0).writeByte(0).writeByte(output).writeByte(60).writeByte(0).writeByte(50).writeIntLE(request);
+            buf.writeByte(59).writeByte(0).writeByte(0).writeIntLE(0).writeByte(0).writeIntLE(-1);
+            int[] raw = new int[buf.readableBytes()];
+            for (int i = 0; i < raw.length; i++) raw[i] = buf.readUnsignedByte();
+            receive(0x93, raw);
+        } finally {
+            buf.release();
+        }
+    }
+
+    private int planksId() {
+        return 1 + BedrockItems.NETWORK_RECIPES.indexOf(com.jaiden.steorra.core.gameplay.CraftingRecipe.OAK_PLANKS);
+    }
+
+    @Test
+    void recipeBookUsesServerCostsAndRejectsExcessOutput() {
+        session.inventory.playerInventoryOpen = true;
+        var logs = new BuildingInventory.Stack(ItemRegistry.materialIndex("minecraft:oak_log"), 3);
+        var before = BuildingInventory.empty().withSlot(0, logs);
+        session.player.setActiveInventory(before);
+        craftRequest(-1, 11, planksId(), 2, 9, 12, 0);
+        craftRequest(-2, 11, planksId(), 4, 16, 12, 0);
+        craftRequest(-3, 11, 999999, 2, 8, 12, 0);
+        craftRequest(-4, 12, 1, 1, 1, -1, 0);
+        assertEquals(before, session.player.activeInventory());
+        craftRequest(-5, 11, planksId(), 2, 8, 12, 0);
+        assertEquals(1, session.player.heldItem().count());
+        assertEquals(8, session.player.activeInventory().cursor().count());
+        assertEquals(ItemRegistry.materialIndex("minecraft:oak_planks"), session.player.activeInventory().cursor().materialIndex());
+        craftRequest(-6, 11, planksId(), 1, 4, -1, 0);
+        assertEquals(0, session.player.heldItem().count());
+        assertEquals(12, session.player.activeInventory().cursor().count());
+    }
+
+    @Test
+    void manualGridCraftUsesServerRecipeOnce() {
+        session.inventory.playerInventoryOpen = true;
+        session.player.setActiveInventory(BuildingInventory.empty().withSlot(0,
+                new BuildingInventory.Stack(ItemRegistry.materialIndex("minecraft:oak_log"), 2)));
+        receive(0x93, 1, 1, 1, 1, 1, 2, 12, 0, 0, 0, 0, 0, 0, 13, 0, 28, 0, 0, 0, 0, 0, -1, -1, -1, -1);
+        assertEquals(2, session.player.survivalSlots().handGrid().getFirst().count());
+        craftRequest(-2, 10, planksId(), 1, 4, 13, 28);
+        craftRequest(-2, 10, planksId(), 1, 4, 13, 28);
+        assertEquals(1, session.player.survivalSlots().handGrid().getFirst().count());
+        assertEquals(4, session.player.activeInventory().cursor().count());
+        craftRequest(-3, 13, planksId(), 1, 4, -1, 0);
+        assertEquals(0, session.player.survivalSlots().handGrid().getFirst().count());
+        assertEquals(8, session.player.activeInventory().cursor().count());
+    }
+
+    @Test
+    void creativeOutputUsesAdvertisedCatalogue() {
+        session.player.setGameMode(1);
+        session.inventory.sendCreativeCatalogue();
+        var first = session.inventory.catalogue().getFirst();
+        craftRequest(-1, 12, 1, 1, 1, -1, 0);
+        assertEquals(first.itemId(), BedrockBuilding.stack(world, session.player.activeInventory().cursor(), DATA.runtimeIds()).itemId());
+        assertEquals(1, session.player.activeInventory().cursor().count());
+    }
+
+    @Test
+    void tableRecipeRequiresNearbyTableAndSurvivesPluginCancellation() throws ReflectiveOperationException {
+        var wheat = new BuildingInventory.Stack(ItemRegistry.materialIndex("minecraft:wheat"), 3);
+        session.player.setActiveInventory(BuildingInventory.empty().withSlot(0, wheat));
+        int bread = BedrockItems.NETWORK_RECIPES.indexOf(com.jaiden.steorra.core.gameplay.CraftingRecipe.BREAD) + 1;
+        session.inventory.playerInventoryOpen = true;
+        craftRequest(-1, 11, bread, 1, 1, -1, 0);
+        assertEquals(wheat, session.player.heldItem());
+        session.inventory.playerInventoryOpen = false;
+        world.setBlockState(8, 63, 8, DATA.blockStates().type("minecraft:crafting_table").defaultState());
+        session.inventory.openBlockInventory(new BlockPosition(8, 63, 8), SessionInventory.ContainerKind.TABLE);
+        assertEquals(3, session.inventory.craftingGridWidth());
+        for (int i = 0; i < 3; i++) {
+            receive(0x93, 1, 3 + 2 * i, 1, 1, 1, 1, 12, 0, 0, 0, 0, 0, 0, 13, 0, 32 + i, 0, 0, 0, 0, 0, -1, -1, -1, -1);
+        }
+        assertEquals(0, session.player.heldItem().count());
+        var bus = new com.jaiden.steorra.api.event.EventBus();
+        var field = BedrockSession.class.getDeclaredField("eventBus");
+        field.setAccessible(true);
+        field.set(session, bus);
+        var count = new java.util.concurrent.atomic.AtomicInteger();
+        bus.register(com.jaiden.steorra.api.event.ItemCraftEvent.class, event -> event.setCancelled(count.incrementAndGet() == 1));
+        var before = session.player.inventory();
+        craftRequest(-5, 10, bread, 1, 1, -1, 0);
+        assertEquals(before, session.player.inventory());
+        craftRequest(-6, 10, bread, 1, 1, -1, 0);
+        assertEquals(2, count.get());
+        assertEquals(ItemRegistry.materialIndex("minecraft:bread"), session.player.activeInventory().cursor().materialIndex());
+        assertTrue(session.player.survivalSlots().tableGrid().stream().allMatch(s -> s.count() == 0));
+    }
 }
