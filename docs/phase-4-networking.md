@@ -30,6 +30,14 @@ For a private server, replace the two whitelist settings with your own entries.
 
 Use verified Xbox user IDs for accounts that may change names. Player names match case-insensitively. An enabled empty whitelist denies all new logins. Neither whitelist membership nor a plugin permission bypasses the player cap.
 
+## Authentication
+
+Both transports require full online authentication. Steorra accepts RS256 multiplayer tokens from the Minecraft issuer for the multiplayer audience and verifies ES384 client data against the authenticated key. An invalid token fails login even if the request also carries a valid certificate.
+
+Legacy logins require a three-entry ES384 certificate chain anchored to Mojang. Every entry must include an unexpired integer `exp` in Unix seconds. An optional `nbf` must already have been reached. Keep the host clock synchronized. Missing expiry or a future start time rejects the login.
+
+RakNet requires the encrypted client handshake before resource packs. NetherNet checks that the validated transport identity matches the login key before resource packs.
+
 ## Admission
 
 RakNet and NetherNet share the same limit. Authentication has 32 concurrent slots. After identity verification, the whitelist is checked before sending resource packs. After pack negotiation, each account may hold one admission or queue entry. A slot stays reserved through terrain preparation and play. Disconnecting releases it.
