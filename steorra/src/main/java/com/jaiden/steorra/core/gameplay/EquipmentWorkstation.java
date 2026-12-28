@@ -59,7 +59,7 @@ public final class EquipmentWorkstation {
         name = name.strip();
         if (m.name().equals(name)) return null;
         return item.withMetadata(new ItemMetadata(m.customId(), name, m.lore(), m.persistentData(), m.customNbt(),
-                m.enchantments(), m.glow(), m.unbreakable(), m.maxDurability(), m.uniqueId(), m.maxStackSize()));
+                m.enchantments(), m.glow(), m.unbreakable(), m.maxDurability(), null, m.maxStackSize()));
     }
 
     public static int bookshelves(World world, BlockPosition table) {

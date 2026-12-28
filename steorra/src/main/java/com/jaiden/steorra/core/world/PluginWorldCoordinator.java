@@ -36,10 +36,6 @@ public final class PluginWorldCoordinator implements AutoCloseable {
     private final boolean canonical;
     private volatile boolean starting = true;
 
-    public PluginWorldCoordinator(Server server, boolean canonical) {
-        this(server, canonical, new LegacyBlockIds(server.getWorldManager().defaultWorld().blockStates()));
-    }
-
     public PluginWorldCoordinator(Server server, boolean canonical, LegacyBlockIds legacyIds) {
         this.server = server;
         this.canonical = canonical;
@@ -50,8 +46,8 @@ public final class PluginWorldCoordinator implements AutoCloseable {
     public void started() { starting = false; }
     public WorldService bind(PluginContext context) { return new Handle(context); }
 
-    private World find(String name) {
-        return manager.worlds().stream().filter(w -> w.name().equalsIgnoreCase(name)).findFirst().orElse(null);
+    private Optional<World> find(String name) {
+        return manager.worlds().stream().filter(w -> w.name().equalsIgnoreCase(name)).findFirst();
     }
 
     private static WorldGenerator terrain(String id, WorldGenerator custom, OverworldGenerator.Version version) {
@@ -114,7 +110,7 @@ public final class PluginWorldCoordinator implements AutoCloseable {
         @Override public State state(String name) {
             State state = states.get(key(name));
             if (state != null) return state;
-            if (find(name) != null) return State.READY;
+            if (find(name).isPresent()) return State.READY;
             return catalog.find(name) == null ? State.ABSENT : State.CLOSED;
         }
 
@@ -160,13 +156,16 @@ public final class PluginWorldCoordinator implements AutoCloseable {
 
         private World activate(Definition d, WorldGenerator custom) throws Exception {
             boolean requiresCustom = d.generator().contains(":");
-            if (requiresCustom != (custom != null))
-                throw new IllegalArgumentException("Incorrect generator for " + d.generator());
+            if (requiresCustom && custom == null)
+                throw new IllegalArgumentException("Missing custom generator for " + d.generator());
+            if (!requiresCustom && custom != null)
+                throw new IllegalArgumentException("Unexpected custom generator for " + d.generator());
             if (!canonical && !d.generator().equals("VOID") && !requiresCustom)
                 throw new IllegalStateException("The canonical palette is required");
-            World loaded = find(d.name());
+            World loaded = find(d.name()).orElse(null);
             if (loaded != null && loaded == owned.get(key(d.name())) && loaded.id().equals(d.id())) {
                 if (loaded.generator() instanceof CustomTerrain terrain) {
+                    if (custom == null) throw new IllegalStateException("Loaded world requires a custom generator");
                     terrain.bind(custom);
                     generators.add(terrain);
                 }
@@ -175,12 +174,12 @@ public final class PluginWorldCoordinator implements AutoCloseable {
             }
             World result;
             synchronized (manager) {
-                if (find(d.name()) != null || manager.find(d.id()).isPresent() || find(d.id().toString()) != null)
+                if (find(d.name()).isPresent() || manager.find(d.id()).isPresent() || find(d.id().toString()).isPresent())
                     throw new IllegalArgumentException("Conflicting world name or ID: "+d.name());
                 var settings = PluginWorldCatalog.settings(d.name(),d.seed(),d.spawn());
                 var version = catalog.version(d.name(), d.id());
                 WorldGenerator generator = terrain(d.generator(), custom, version);
-                if (requiresCustom) {
+                if (custom != null) {
                     var wrapper = new CustomTerrain(custom);
                     wrapper.bind(custom);
                     generator = wrapper;
@@ -224,20 +223,18 @@ public final class PluginWorldCoordinator implements AutoCloseable {
             }, target -> {
                 synchronized (server.getPlayerManager()) {
                     synchronized (manager) {
-                        synchronized (target) {
-                            checkUnload(target);
-                            server.getBuildingStorage(target).save();
-                            try {
-                                manager.unload(target.name(),true);
-                            } finally {
-                                if (target.closed()) {
-                                    if (target.generator() instanceof CustomTerrain wrapper) {
-                                        wrapper.detach();
-                                        generators.remove(wrapper);
-                                    }
-                                    owned.remove(key(target.name()),target);
-                                    server.forgetWorldStorage(target);
+                        checkUnload(target);
+                        server.getBuildingStorage(target).save();
+                        try {
+                            manager.unload(target.name(),true);
+                        } finally {
+                            if (target.closed()) {
+                                if (target.generator() instanceof CustomTerrain wrapper) {
+                                    wrapper.detach();
+                                    generators.remove(wrapper);
                                 }
+                                owned.remove(key(target.name()),target);
+                                server.forgetWorldStorage(target);
                             }
                         }
                     }
@@ -344,7 +341,7 @@ public final class PluginWorldCoordinator implements AutoCloseable {
                     return;
                 } catch (Exception | LinkageError failure) { error = failure; }
             }
-            states.replace(key,operation,find(key)==null?State.FAILED:State.READY);
+            states.replace(key,operation,find(key).isPresent() ? State.READY : State.FAILED);
             result.completeExceptionally(error);
         }
     }

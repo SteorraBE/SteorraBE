@@ -58,6 +58,21 @@ class BedrockSessionTest {
     }
 
     @Test
+    void closedWorldRejectsTransfersWithoutKeepingATicket() {
+        var data = BedrockVanillaBlockData.load();
+        var settings = WorldSettings.overworld("closed", 1L, 1, new BlockPosition(0,64,0));
+        var result = new CompletableFuture<Boolean>();
+        World destination;
+        try (var world = new World(settings, data.blockStates(), new MemoryWorldProvider(), (context, chunk) -> {})) {
+            destination = world;
+        }
+        session.transferToWorld(null, destination, result::complete);
+        assertEquals(Boolean.FALSE, result.getNow(null));
+        assertFalse(destination.hasChunkUsers());
+        session.close();
+    }
+
+    @Test
     void negotiationEnablesLoginAndRejectsPrematureGameplay() {
         session.handleBatch(settings(BedrockProtocol.PROTOCOL_VERSION));
         assertEquals(BedrockSession.State.AWAITING_LOGIN, session.state());
