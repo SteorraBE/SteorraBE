@@ -25,7 +25,7 @@ import java.util.zip.CRC32;
 
 public final class PlayerDataStore implements AutoCloseable {
     private static final int MAGIC = 0x53545044;
-    public static final int VERSION = 13;
+    public static final int VERSION = 14;
     private static final int MAX_FILE_BYTES = 2 * 1024 * 1024;
 
     private final Path directory;
@@ -182,7 +182,7 @@ public final class PlayerDataStore implements AutoCloseable {
             if (version == VERSION) return;
             if (version < 1 || version > VERSION) throw new IOException("Unexpected player data version");
         }
-        Path backups = Files.createDirectories(directory.resolve(version == 12 ? "before-timed-effects" : version == 11 ? "before-ender-chest" : "before-shared-inventory"));
+        Path backups = Files.createDirectories(directory.resolve(version == 13 ? "before-inventory-receipts" : version == 12 ? "before-timed-effects" : version == 11 ? "before-ender-chest" : "before-shared-inventory"));
         Path backup = backups.resolve(source.getFileName());
         if (Files.exists(backup)) {
             if (Files.mismatch(source, backup) == -1) return;
@@ -191,17 +191,39 @@ public final class PlayerDataStore implements AutoCloseable {
         Files.copy(source, backup);
     }
 
+    void commit(PlayerData data) {
+        byte[] encoded = encode(data);
+        if (encoded.length > MAX_FILE_BYTES) throw new IllegalStateException("Player data exceeds size limit");
+        CompletableFuture<Void> result;
+        synchronized (submissionLock) {
+            ensureOpen();
+            checkWriteFailure();
+            result = CompletableFuture.runAsync(() -> write(data.uniqueId(), encoded, true), writer);
+            pendingWrites.put(data.uniqueId(), result);
+        }
+        try { await(result); }
+        finally { pendingWrites.remove(data.uniqueId(), result); }
+    }
+
     private void write(UUID uniqueId, byte[] encoded) {
+        write(uniqueId, encoded, false);
+    }
+
+    private void write(UUID uniqueId, byte[] encoded, boolean atomic) {
         Path destination = dataPath(uniqueId);
-        Path temporary = destination.resolveSibling(destination.getFileName() + "." + UUID.randomUUID() + ".tmp");
+        Path temporary = destination.resolveSibling(destination.getFileName() + "." + UUID.randomUUID() + (atomic ? ".txn" : ".tmp"));
         try {
-            Files.write(temporary, encoded);
+            if (atomic) {
+                Files.write(temporary, encoded, java.nio.file.StandardOpenOption.CREATE_NEW,
+                        java.nio.file.StandardOpenOption.WRITE, java.nio.file.StandardOpenOption.SYNC);
+            } else Files.write(temporary, encoded);
             backupBeforeMigration(destination);
             try {
                 Files.move(temporary, destination,
                         StandardCopyOption.ATOMIC_MOVE,
                         StandardCopyOption.REPLACE_EXISTING);
             } catch (AtomicMoveNotSupportedException exception) {
+                if (atomic) throw exception;
                 Files.move(temporary, destination, StandardCopyOption.REPLACE_EXISTING);
             }
         } catch (IOException exception) {
@@ -251,6 +273,11 @@ public final class PlayerDataStore implements AutoCloseable {
                 for (var entry : data.effects().entrySet()) {
                     payload.writeUTF(entry.getKey());
                     payload.writeInt(entry.getValue());
+                }
+                payload.writeBoolean(data.inventoryReceipt() != null);
+                if (data.inventoryReceipt() != null) {
+                    payload.writeLong(data.inventoryReceipt().getMostSignificantBits());
+                    payload.writeLong(data.inventoryReceipt().getLeastSignificantBits());
                 }
             }
             byte[] payload = payloadBytes.toByteArray();
@@ -339,10 +366,11 @@ public final class PlayerDataStore implements AutoCloseable {
                 for (int i = 0; i < count; i++) {
                     if (effects.put(data.readUTF(), data.readInt()) != null) throw new IOException("Duplicate timed effect");
                 }
+                UUID receipt = version >= 14 && data.readBoolean() ? new UUID(data.readLong(), data.readLong()) : null;
                 if (data.available() != 0) throw new IllegalStateException("Trailing data in player record");
                 return new PlayerData(uniqueId, username, xuid, worldId, worldName, x, y, z, pitch, yaw,
                         headYaw, onGround, gameMode, savedAt, new PlayerInventory(selection, contents, survivalSlots),
-                        health, hunger, experience, enderChest, effects);
+                        health, hunger, experience, enderChest, effects, receipt);
             }
         } catch (EOFException exception) {
             throw new IllegalStateException("Truncated player data", exception);

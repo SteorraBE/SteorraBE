@@ -204,6 +204,10 @@ public final class PluginServer {
 
     public Collection<SteorraPlayer> onlinePlayers() { return players.onlinePlayers(); }
     public Optional<SteorraPlayer> player(UUID id) { return players.find(id); }
+    public boolean resolveOfflineDeath(SteorraPlayer session, World world, float x, float feetY, float z) {
+        return players.resolveOfflineDeath(session, world, x, feetY, z);
+    }
+
     public Optional<World> world(String name) { return worlds.find(name); }
     public Collection<World> worlds() { return worlds.worlds(); }
 

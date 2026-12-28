@@ -43,6 +43,19 @@ public final class SteorraPlayer {
     private volatile PlayerHunger hunger = PlayerHunger.FULL;
     private Integer worldGameMode;
     private PlayerInventory inventory = PlayerInventory.starter();
+    private UUID inventoryReceipt;
+    private final com.jaiden.steorra.api.player.TemporaryEffects temporary = new com.jaiden.steorra.api.player.TemporaryEffects();
+    public com.jaiden.steorra.api.player.TemporaryEffects temporaryEffects() { return temporary; }
+
+    public synchronized UUID inventoryReceipt() { return inventoryReceipt; }
+
+    synchronized void commitInventoryReceipt(PlayerDataStore store, PlayerInventory next, UUID receipt) {
+        ensureOpen();
+        var data = snapshotData(next, receipt);
+        store.commit(data);
+        inventory = next;
+        inventoryReceipt = receipt;
+    }
     private java.util.List<BuildingInventory.Stack> enderChest = PlayerData.EMPTY_ENDER_CHEST;
     private PlayerExperience experience = PlayerExperience.EMPTY;
     private boolean mendingUpdate;
@@ -97,9 +110,13 @@ public final class SteorraPlayer {
     }
 
     synchronized PlayerData snapshotData() {
+        return snapshotData(inventory, inventoryReceipt);
+    }
+
+    private PlayerData snapshotData(PlayerInventory contents, UUID receipt) {
         return new PlayerData(uniqueId(), username(), xuid(), world.id(), world.name(),
                 x(), y(), z(), pitch(), yaw(), headYaw(), onGround(), savedGameMode(),
-                System.currentTimeMillis(), inventory(), health(), hunger(), experience(), enderChest(), timedEffects());
+                System.currentTimeMillis(), contents, health(), hunger(), experience(), enderChest(), timedEffects(), receipt);
     }
 
     synchronized void saveIfOpen(PlayerDataStore store) {
@@ -175,12 +192,12 @@ public final class SteorraPlayer {
     }
 
     public synchronized boolean eatSelectedFood(int slot, int itemId) {
-        if (!takesSurvivalDamage() || !alive() || hunger.food() >= PlayerHunger.MAX_FOOD
-                || slot != inventory.selectedSlot()) return false;
+        if (!takesSurvivalDamage() || !alive() || slot != inventory.selectedSlot()) return false;
         var stack = inventory.held();
         if (stack.count() == 0) return false;
         var item = ItemRegistry.MATERIALS.get(stack.materialIndex());
-        if (!item.edible() || item.itemId() != itemId) return false;
+        if (!item.edible() || item.itemId() != itemId
+                || (!item.alwaysEdible() && hunger.food() >= PlayerHunger.MAX_FOOD)) return false;
         setActiveInventory(inventory.contents().withSlot(slot, stack.withCount(stack.count() - 1)));
         hunger = hunger.eat(item.nutrition(), item.saturation());
         return true;
@@ -475,6 +492,7 @@ public final class SteorraPlayer {
 
     synchronized void restoreInventory(PlayerData data) {
         inventory = data.inventory();
+        inventoryReceipt = data.inventoryReceipt();
         enderChest = data.enderChest();
         for (var potion : POTIONS) {
             durations[potion.ordinal()] = data.health() == 0 || potion.ticks == 0 ? 0 : data.effects().getOrDefault(potion.name(), 0);

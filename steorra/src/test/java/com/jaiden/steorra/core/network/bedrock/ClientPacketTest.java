@@ -45,6 +45,78 @@ class ClientPacketTest {
         return s;
     }
 
+    @Test
+    void survivalInventoryGetsRecipeCatalogueBeforeOpening() {
+        session.inventory.sendCatalogues();
+        var catalogue = session.inventory.catalogue();
+        assertFalse(catalogue.isEmpty());
+        assertArrayEquals(BedrockBatch.encode(new BedrockInventory.CreativeContent(catalogue), true),
+                transport.sent.getFirst());
+        transport.sent.clear();
+        session.inventory.handleInteract(new InteractPacket(InteractPacket.ACTION_OPEN_INVENTORY, 1, null));
+        assertTrue(session.inventory.playerInventoryOpen);
+        assertEquals(2, session.inventory.craftingGridWidth());
+        assertEquals(0, session.player.gameMode());
+    }
+
+    @Test
+    void craftingSlotsUseCraftingInputInsteadOfCursor() {
+        for (int slot = 28; slot <= 40; slot++) {
+            var input = BedrockPacketCodec.encode(new BedrockInventory.UiItem(slot, BedrockInventory.ItemStack.EMPTY));
+            try {
+                assertEquals(124, BedrockBinary.readUnsignedVarInt(input));
+                assertEquals(slot, BedrockBinary.readUnsignedVarInt(input));
+                assertTrue(input.readBoolean());
+                assertEquals(13, input.readUnsignedByte());
+            } finally {
+                input.release();
+            }
+        }
+    }
+
+    @Test
+    void commandSwitchRefreshesLocalModeVitalsAndSharedInventory() {
+        var player = session.player;
+        var stack = new BuildingInventory.Stack(ItemRegistry.materialIndex("minecraft:stone"), 12);
+        var contents = BuildingInventory.empty().withSlot(4, stack);
+        player.setActiveInventory(contents);
+        player.selectHotbarSlot(4);
+        player.damage(5);
+        int health = player.health();
+        assertTrue(health < SteorraPlayer.MAX_HEALTH);
+        var survivalOptions = new BedrockInventory.ScreenOptions(6, 3, false, 1, 2);
+        session.inventory.options = survivalOptions;
+        session.inventory.sendCatalogues();
+        for (int mode : new int[]{1, 0, 1, 0}) {
+            session.inventory.handleInteract(new InteractPacket(InteractPacket.ACTION_OPEN_INVENTORY, 1, null));
+            assertTrue(session.inventory.playerInventoryOpen);
+            transport.sent.clear();
+            session.changeGameMode(mode, result -> assertTrue(result));
+            transport.drain();
+            assertFalse(session.inventory.playerInventoryOpen);
+            assertEquals(mode, player.gameMode());
+            assertEquals(health, player.health());
+            assertEquals(contents, player.activeInventory());
+            assertEquals(4, player.selectedSlot());
+            int local = packetIndex(new SetPlayerGameTypePacket(mode));
+            assertTrue(local < packetIndex(new UpdatePlayerGameTypePacket(mode, player.entityUniqueId(), player.inputTick())));
+            assertTrue(local < packetIndex(new BedrockInventory.Abilities(player.entityUniqueId(), mode, false, false)));
+            assertTrue(local < packetIndex(new PlayerAttributesPacket(player.entityRuntimeId(), player.inputTick(),
+                    health, player.hunger(), true)));
+            var items = contents.slots().stream().map(s -> BedrockBuilding.stack(world, s, DATA.runtimeIds())).toList();
+            assertTrue(local < packetIndex(new BedrockInventory.Content(items)));
+            assertTrue(local < packetIndex(new BedrockInventory.Selection(4, BedrockInventory.PLAYER_INVENTORY, true)));
+            assertTrue(local < packetIndex(mode == 1 ? new BedrockInventory.ScreenOptions() : survivalOptions));
+        }
+    }
+
+    private int packetIndex(BedrockPacket expected) {
+        var bytes = BedrockBatch.encode(expected, true);
+        for (int i = 0; i < transport.sent.size(); i++)
+            if (Arrays.equals(bytes, transport.sent.get(i))) return i;
+        throw new AssertionError("Missing " + expected.getClass().getSimpleName());
+    }
+
     @AfterEach
     void close() {
         session.close();

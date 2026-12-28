@@ -1,6 +1,10 @@
 package com.jaiden.steorra.core.player;
 
 import com.jaiden.steorra.api.world.World;
+import com.jaiden.steorra.core.gameplay.BuildingStorage;
+import java.lang.ref.WeakReference;
+import java.util.WeakHashMap;
+import java.util.function.Function;
 import com.jaiden.steorra.api.world.WorldManager;
 import com.jaiden.steorra.core.network.bedrock.auth.BedrockIdentity;
 
@@ -22,9 +26,12 @@ public final class PlayerManager implements AutoCloseable {
     private final ConcurrentMap<String, SteorraPlayer> byXuid = new ConcurrentHashMap<>();
     private final AtomicLong nextEntityId = new AtomicLong(1L);
     private final PlayerDataStore dataStore;
+    private final Function<World, BuildingStorage> storage;
+    private final WeakHashMap<UUID, WeakReference<SteorraPlayer>> disconnected = new WeakHashMap<>();
     private final WorldManager worlds;
 
     public PlayerManager() {
+        this.storage = null;
         this.dataStore = null;
         this.worlds = null;
     }
@@ -34,6 +41,11 @@ public final class PlayerManager implements AutoCloseable {
     }
 
     public PlayerManager(Path dataDirectory, WorldManager worlds) {
+        this(dataDirectory, worlds, null);
+    }
+
+    public PlayerManager(Path dataDirectory, WorldManager worlds, Function<World, BuildingStorage> storage) {
+        this.storage = storage;
         this.dataStore = new PlayerDataStore(Objects.requireNonNull(dataDirectory, "dataDirectory"));
         this.worlds = worlds;
     }
@@ -63,6 +75,7 @@ public final class PlayerManager implements AutoCloseable {
                 world
         );
         restorePlayer(player, world);
+        disconnected.remove(uniqueId);
         byUniqueId.put(uniqueId, player);
         byUsername.put(usernameKey, player);
         if (!xuid.isBlank()) byXuid.put(xuid, player);
@@ -77,8 +90,37 @@ public final class PlayerManager implements AutoCloseable {
         if (removed) {
             savePlayer(player);
             player.close();
+            if (storage != null && player.alive() && player.takesSurvivalDamage())
+                disconnected.put(player.uniqueId(), new WeakReference<>(player));
         }
         return removed;
+    }
+
+    public boolean resolveOfflineDeath(SteorraPlayer player, World world, float x, float feetY, float z) {
+        if (storage == null || !player.closed() || player.world() != world || world.closed()
+                || !Float.isFinite(x) || !Float.isFinite(feetY) || !Float.isFinite(z)
+                || !world.rules().containsPlayer(x, z) || feetY < world.settings().minY() || feetY > world.settings().maxY() + 1)
+            return false;
+        var target = storage.apply(world);
+        if (target == null || target.world() != world) return false;
+        List<BuildingInventory.Stack> drops;
+        synchronized (this) {
+            UUID id = player.uniqueId();
+            var session = disconnected.get(id);
+            if (session == null || session.get() != player || byUniqueId.containsKey(id)) return false;
+            var data = dataStore.load(id).orElse(null);
+            if (data == null || data.health() <= 0 || !data.worldId().equals(world.id())) return false;
+            drops = data.inventory().survivalContents();
+            var empty = new PlayerInventory(0, BuildingInventory.empty(), SurvivalSlots.EMPTY);
+            dataStore.save(new PlayerData(id, data.username(), data.xuid(), data.worldId(), data.worldName(),
+                    x, feetY + com.jaiden.steorra.core.network.bedrock.BedrockProtocol.PLAYER_POSITION_OFFSET, z,
+                    data.pitch(), data.yaw(), data.headYaw(), false, data.gameMode(), System.currentTimeMillis(),
+                    empty, 0, data.hunger(), data.experience(), data.enderChest(), java.util.Map.of(), data.inventoryReceipt()));
+            dataStore.flush();
+            disconnected.remove(id);
+        }
+        target.dropDeathLoot(new SteorraPlayer.DeathLoot(x, z, drops), feetY);
+        return true;
     }
 
     public Optional<SteorraPlayer> find(UUID uniqueId) {
@@ -115,6 +157,7 @@ public final class PlayerManager implements AutoCloseable {
         try {
             saveAll();
             for (SteorraPlayer player : byUniqueId.values()) player.close();
+            disconnected.clear();
             byUniqueId.clear();
             byUsername.clear();
             byXuid.clear();
@@ -153,6 +196,16 @@ public final class PlayerManager implements AutoCloseable {
             player.restore(data, savedWorld);
         } catch (RuntimeException exception) {
             throw new IllegalStateException("Failed to restore player data for " + player.username(), exception);
+        }
+    }
+
+    public boolean commitInventory(SteorraPlayer player, PlayerInventory expected, BuildingInventory next, UUID receipt) {
+        Objects.requireNonNull(receipt);
+        synchronized (player) {
+            if (dataStore == null || player.closed() || byUniqueId.get(player.uniqueId()) != player
+                    || player.inventory() != expected || receipt.equals(player.inventoryReceipt())) return false;
+            player.commitInventoryReceipt(dataStore, expected.withContents(next), receipt);
+            return true;
         }
     }
 

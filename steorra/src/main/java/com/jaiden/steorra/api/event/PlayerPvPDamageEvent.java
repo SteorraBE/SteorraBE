@@ -8,6 +8,8 @@ import java.util.Objects;
 
 public final class PlayerPvPDamageEvent extends Event {
     private final boolean projectile;
+    private final boolean reflected;
+    public boolean reflected() { return reflected; }
     private final SplashPotion potion;
     private final SteorraPlayer attacker;
     private final SteorraPlayer victim;
@@ -26,6 +28,12 @@ public final class PlayerPvPDamageEvent extends Event {
 
     public PlayerPvPDamageEvent(SteorraPlayer attacker, SteorraPlayer victim, World world, int damage,
                                 boolean projectile, SplashPotion potion) {
+        this(attacker, victim, world, damage, projectile, potion, false);
+    }
+
+    public PlayerPvPDamageEvent(SteorraPlayer attacker, SteorraPlayer victim, World world, int damage,
+                                boolean projectile, SplashPotion potion, boolean reflected) {
+        this.reflected = reflected;
         this.potion = potion;
         this.projectile = projectile;
         this.attacker = Objects.requireNonNull(attacker, "attacker");

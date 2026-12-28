@@ -25,8 +25,18 @@ public record PlayerData(
         PlayerHunger hunger,
         PlayerExperience experience,
         List<BuildingInventory.Stack> enderChest,
-        Map<String, Integer> effects
+        Map<String, Integer> effects,
+        UUID inventoryReceipt
 ) {
+    public PlayerData(UUID uniqueId, String username, String xuid, UUID worldId, String worldName,
+                      float x, float y, float z, float pitch, float yaw, float headYaw, boolean onGround,
+                      int gameMode, long savedAtMillis, PlayerInventory inventory, int health,
+                      PlayerHunger hunger, PlayerExperience experience, List<BuildingInventory.Stack> enderChest,
+                      Map<String, Integer> effects) {
+        this(uniqueId, username, xuid, worldId, worldName, x, y, z, pitch, yaw, headYaw, onGround, gameMode,
+                savedAtMillis, inventory, health, hunger, experience, enderChest, effects, null);
+    }
+
     public static final int ENDER_SIZE = 27;
     public static final List<BuildingInventory.Stack> EMPTY_ENDER_CHEST =
             java.util.Collections.nCopies(ENDER_SIZE, BuildingInventory.Stack.EMPTY);

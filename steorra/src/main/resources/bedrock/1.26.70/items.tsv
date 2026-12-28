@@ -976,7 +976,6 @@ emerald	523	legacy
 emerald_block	133	legacy
 emerald_ore	129	legacy
 empty_map	526	protocol
-enchanted_golden_apple	259	protocol
 end_bricks	206	legacy
 end_crystal	853	protocol
 end_gateway	209	protocol
@@ -1053,7 +1052,6 @@ gold_block	41	legacy
 gold_ingot	308	legacy
 gold_nugget	429	legacy
 gold_ore	14	legacy
-golden_apple	258	protocol
 golden_axe	328	legacy
 golden_boots	357	legacy
 golden_carrot	283	legacy
@@ -2107,3 +2105,5 @@ weathered_copper_grate	-770	solid
 white_stained_glass_pane	160	block
 yellow_stained_glass_pane	-646	block
 reinforced_deepslate	-466	solid
+golden_apple	258	food 4 9.6
+enchanted_golden_apple	259	food 4 9.6

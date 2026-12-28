@@ -4,6 +4,8 @@ import com.jaiden.steorra.core.player.SteorraPlayer;
 
 public final class PlayerPvPHitEvent extends Event {
     private final boolean projectile;
+    private final boolean arrow;
+    public boolean arrow() { return arrow; }
     private final SteorraPlayer attacker;
     private final SteorraPlayer victim;
 
@@ -14,6 +16,11 @@ public final class PlayerPvPHitEvent extends Event {
     public boolean projectile() { return projectile; }
 
     public PlayerPvPHitEvent(SteorraPlayer attacker, SteorraPlayer victim, boolean projectile) {
+        this(attacker, victim, projectile, projectile);
+    }
+
+    public PlayerPvPHitEvent(SteorraPlayer attacker, SteorraPlayer victim, boolean projectile, boolean arrow) {
+        this.arrow = arrow;
         this.projectile = projectile;
         this.attacker = attacker;
         this.victim = victim;

@@ -14,6 +14,19 @@ class RakNetAdmissionTest {
     private static final InetAddress LOCAL = InetAddress.getLoopbackAddress();
 
     @Test
+    void packetBurstExtendsCapacityWithoutChangingSustainedRate() {
+        var normal = new NetworkPolicy(Map.of()).packetBudget();
+        assertTrue(normal.take(300, SECOND));
+        assertFalse(normal.take(1, SECOND));
+        var budget = new NetworkPolicy(Map.of("packet-burst-seconds", 3)).packetBudget();
+        assertTrue(budget.take(900, SECOND));
+        assertFalse(budget.take(1, SECOND));
+        assertTrue(budget.take(300, SECOND * 2));
+        assertFalse(budget.take(1, SECOND * 2));
+        assertThrows(IllegalArgumentException.class, () -> new NetworkPolicy(Map.of("packet-burst-seconds", 4)));
+    }
+
+    @Test
     void cookiesRequireTheOriginalPortAndExpireAfterThePreviousWindow() {
         var signer = new RakNetCookie();
         var sender = new InetSocketAddress(LOCAL, 19132);

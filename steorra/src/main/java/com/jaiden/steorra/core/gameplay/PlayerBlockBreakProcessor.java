@@ -229,7 +229,8 @@ public final class PlayerBlockBreakProcessor {
                 player.world(), player.x(), player.y(), player.z())
                 && EnchantmentRegistry.level(player.survivalSlots().armor().getFirst(), "aqua_affinity") == 0)
             base *= 0.2;
-        return miningStack.count() == 0 ? base : EnchantmentRegistry.global().miningSpeed(miningStack, base);
+        double speed = miningStack.count() == 0 ? base : EnchantmentRegistry.global().miningSpeed(miningStack, base);
+        return speed * (1.0 + 0.2 * player.temporaryEffects().level(com.jaiden.steorra.api.player.TemporaryEffects.Type.HASTE));
     }
 
     private static double unsignedElapsedAsDouble(long value) {

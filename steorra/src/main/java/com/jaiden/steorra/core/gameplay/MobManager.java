@@ -304,6 +304,11 @@ public final class MobManager {
     }
 
     public synchronized Optional<Mob> hurt(SpawnPoint attacker, long runtimeId, long now, int damage, Predicate<Mob> canHit) {
+        return hurt(attacker, runtimeId, now, damage, canHit, null);
+    }
+
+    public synchronized Optional<Mob> hurt(SpawnPoint attacker, long runtimeId, long now, int damage,
+                                           Predicate<Mob> canHit, java.util.UUID attackerId) {
         if (damage < 1) throw new IllegalArgumentException("Damage must be positive");
         for (var state : animals) {
             Mob mob = state.mob;
@@ -311,7 +316,7 @@ public final class MobManager {
             if (mob.health() == 0 || mob.health() < mob.maxHealth() && now - state.lastHitNanos < CombatSettings.current().hurtNanos()
                     || !canHit.test(mob)) return Optional.empty();
             if (eventBus != null) {
-                var event = new EntityDamageEvent(mob.world(), mob.runtimeId(), mob.identifier(), damage);
+                var event = new EntityDamageEvent(mob.world(), mob.runtimeId(), mob.identifier(), damage, attackerId);
                 eventBus.call(event);
                 if (event.isCancelled()) return Optional.empty();
             }

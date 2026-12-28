@@ -8,8 +8,15 @@ public final class PlayerWorldChangeEvent extends Event {
     private final SteorraPlayer player;
     private final World from;
     private final World to;
+    private final boolean netherPortal;
+    public boolean netherPortal() { return netherPortal; }
 
     public PlayerWorldChangeEvent(SteorraPlayer player, World from, World to) {
+        this(player, from, to, false);
+    }
+
+    public PlayerWorldChangeEvent(SteorraPlayer player, World from, World to, boolean netherPortal) {
+        this.netherPortal = netherPortal;
         this.player = Objects.requireNonNull(player, "player");
         this.from = Objects.requireNonNull(from, "from");
         this.to = Objects.requireNonNull(to, "to");

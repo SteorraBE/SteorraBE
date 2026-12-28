@@ -57,6 +57,9 @@ public record BuildingHotbar(int selectedSlot, List<Integer> counts) {
             this(identifier, itemId, 0, 0, tool, maxDurability, false);
         }
         public boolean edible() { return nutrition > 0; }
+        public boolean alwaysEdible() {
+            return identifier.equals("minecraft:golden_apple") || identifier.equals("minecraft:enchanted_golden_apple");
+        }
         public boolean tool() { return miningTool.type() != MiningTool.ToolType.HAND; }
     }
 }

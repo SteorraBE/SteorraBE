@@ -576,7 +576,7 @@ public class Server {
         this.commandManager = new CommandManager();
         this.commandManager.init();
         new AdminCommands(this).register();
-        this.playerManager = new PlayerManager(Path.of("playerdata"), worldManager);
+        this.playerManager = new PlayerManager(Path.of("playerdata"), worldManager, this::getBuildingStorage);
         this.operatorStore = new OperatorStore(Path.of("data", "operators.tsv"));
         lifecycle = new com.jaiden.steorra.core.world.PluginWorldCoordinator(this, canonicalBlockPalette, legacyIds);
         this.pluginManager = new PluginManager(scheduler, eventBus, commandManager,

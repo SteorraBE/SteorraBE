@@ -416,6 +416,9 @@ public final class ItemRegistry {
         } catch (IOException e) {
             throw new ExceptionInInitializerError(e);
         }
+        String frame = "minecraft:end_portal_frame";
+        result.add(new Material(frame, VANILLA_IDS.get(frame)));
+        SOLID_BLOCKS.add("end_portal_frame");
         return List.copyOf(result);
     }
 
