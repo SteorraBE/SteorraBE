@@ -1,0 +1,32 @@
+version: 2
+updates:
+  - package-ecosystem: "maven"
+    directories:
+      - "/"
+      - "/steorra"
+      - "/plugin-starter"
+    schedule:
+      interval: "weekly"
+    groups:
+      netty:
+        patterns:
+          - "io.netty:*"
+      cloudburst:
+        patterns:
+          - "org.cloudburstmc.netty:*"
+    ignore:
+      - dependency-name: "com.jaiden.steorra:steorra"
+        update-types:
+          - "version-update:semver-major"
+          - "version-update:semver-minor"
+          - "version-update:semver-patch"
+
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+
+  - package-ecosystem: "gitsubmodule"
+    directory: "/"
+    schedule:
+      interval: "weekly"
