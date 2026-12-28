@@ -48,7 +48,9 @@ import io.netty.bootstrap.Bootstrap;
 import io.netty.channel.Channel;
 import io.netty.channel.ChannelFuture;
 import io.netty.channel.ChannelOption;
-import io.netty.channel.nio.NioEventLoopGroup;
+import io.netty.channel.EventLoopGroup;
+import io.netty.channel.MultiThreadIoEventLoopGroup;
+import io.netty.channel.nio.NioIoHandler;
 import io.netty.channel.socket.nio.NioDatagramChannel;
 import org.yaml.snakeyaml.Yaml;
 
@@ -178,7 +180,7 @@ public class Server {
     private final BedrockPlayerTracker bedrockPlayers = new BedrockPlayerTracker();
     private com.jaiden.steorra.core.network.bedrock.NativeItemPack nativeItemPack;
 
-    private NioEventLoopGroup nettyGroup;
+    private EventLoopGroup nettyGroup;
     private Channel rakNetChannel;
     private volatile int rakNetPort = 19132;
     private NetworkPolicy networkPolicy = new NetworkPolicy(Map.of());
@@ -613,7 +615,7 @@ public class Server {
     }
 
     private Bootstrap prepareRakNet() {
-        nettyGroup = new NioEventLoopGroup(1);
+        nettyGroup = new MultiThreadIoEventLoopGroup(1, NioIoHandler.newFactory());
         return new Bootstrap().group(nettyGroup)
                 .channel(NioDatagramChannel.class)
                 .option(ChannelOption.SO_BROADCAST, true)
