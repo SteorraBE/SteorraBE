@@ -1,5 +1,8 @@
 package com.jaiden.steorra.core.network.bedrock;
 
+import com.jaiden.steorra.api.event.DataPacketReceiveEvent;
+import com.jaiden.steorra.api.event.DataPacketSendEvent;
+import com.jaiden.steorra.api.event.EventBus;
 import com.jaiden.steorra.api.world.BlockPosition;
 import com.jaiden.steorra.api.world.World;
 import com.jaiden.steorra.api.world.WorldSettings;
@@ -121,6 +124,47 @@ class ClientPacketTest {
     void close() {
         session.close();
         world.close();
+    }
+
+    @Test
+    void playHooksFilterOptionalTrafficAndProtectState() throws ReflectiveOperationException {
+        var bus = new EventBus();
+        var field = BedrockSession.class.getDeclaredField("eventBus");
+        field.setAccessible(true);
+        field.set(session, bus);
+        var inbound = new java.util.ArrayList<DataPacketReceiveEvent>();
+        var outbound = new java.util.ArrayList<DataPacketSendEvent>();
+        bus.register(DataPacketReceiveEvent.class, event -> {
+            inbound.add(event);
+            event.setCancelled(true);
+        });
+        bus.register(DataPacketSendEvent.class, event -> {
+            outbound.add(event);
+            event.setCancelled(true);
+            if (event.cancellable()) session.sendPacket(TextPacket.raw("replacement"), true);
+        });
+        receive(BedrockProtocol.CLIENT_CACHE_STATUS_PACKET, 1);
+        assertTrue(session.clientSupportsBlobCache());
+        assertEquals(1, inbound.getFirst().payloadBytes());
+        assertFalse(inbound.getFirst().isCancelled());
+        assertEquals(session.player.uniqueId(), inbound.getFirst().playerId());
+        var emote = new EmotePacket(1, UUID.randomUUID(), 20, "", "", 0);
+        session.handleBatch(BedrockBatch.encode(emote, true));
+        assertEquals(BedrockProtocol.EMOTE_PACKET, inbound.getLast().packetId());
+        assertTrue(inbound.getLast().isCancelled());
+        session.sendPacket(TextPacket.raw("hide"), true);
+        assertEquals(1, outbound.size());
+        assertEquals(session.player.uniqueId(), outbound.getFirst().playerId());
+        assertTrue(outbound.getFirst().isCancelled());
+        assertEquals(1, transport.sent.size());
+        assertArrayEquals(BedrockBatch.encode(TextPacket.raw("replacement"), true), transport.sent.getFirst());
+        session.inventory.sendCatalogues();
+        assertTrue(outbound.stream().anyMatch(e -> e.packetId() == BedrockProtocol.CRAFTING_DATA_PACKET));
+        assertEquals(outbound.size(), transport.sent.size());
+        for (int i = 1; i < outbound.size(); i++) {
+            assertFalse(outbound.get(i).isCancelled());
+            assertEquals(transport.sent.get(i).length, outbound.get(i).batchBytes());
+        }
     }
 
     private void receive(int id, int... payload) {

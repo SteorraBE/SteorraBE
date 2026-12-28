@@ -12,6 +12,11 @@ public class EventBus {
     private final Map<Class<? extends Event>, CopyOnWriteArrayList<EventListener<?>>> listeners =
             new ConcurrentHashMap<>();
 
+    public boolean hasListeners(Class<? extends Event> eventType) {
+        var registered = listeners.get(eventType);
+        return registered != null && !registered.isEmpty();
+    }
+
     public <T extends Event> void register(Class<T> eventType, EventListener<T> listener) {
         Objects.requireNonNull(eventType, "eventType");
         Objects.requireNonNull(listener, "listener");

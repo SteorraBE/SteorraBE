@@ -35,6 +35,20 @@ Use the [World Converter](https://api-docs-xi.vercel.app/converter/) to convert 
 
 The converter skips players, mobs, inventories and block entity data. Choose replacements for unmapped blocks before downloading. Review `conversion-report.txt` for blocks replaced with air and properties that changed. Back up your server before following the installation steps on the converter page.
 
+## Packet events
+
+Plugins can observe packet metadata for initialized players on both RakNet and NetherNet. Register listeners through your plugin context. For example, this counts outgoing compressed or uncompressed batch bytes before transport encryption.
+
+```java
+var outboundBytes = new java.util.concurrent.atomic.LongAdder();
+context.listen(com.jaiden.steorra.api.event.DataPacketSendEvent.class,
+        event -> outboundBytes.add(event.batchBytes()));
+```
+
+Both events expose `playerId()`, `packetId()` and `cancellable()`. The receive event (`DataPacketReceiveEvent`) runs after decoding and before gameplay handling. Its `payloadBytes()` excludes the packet header. Send events include cached chunk and recipe batches. The byte counts measure different stages and exclude transport overhead and retries.
+
+Only text, emote and level sound packets allow cancellation. Listeners run on the session event loop, so keep them brief and avoid blocking I/O. A packet sent synchronously from a send listener on the same session bypasses that hook to avoid recursion. Login traffic and raw packet contents are excluded.
+
 ## Networking changes
 
 The [network package](steorra/src/main/java/com/jaiden/steorra/core/network) is a Git submodule. Steorra builds it together with the server. Bedrock palettes and item data live in the [server resources](steorra/src/main/resources/bedrock).
