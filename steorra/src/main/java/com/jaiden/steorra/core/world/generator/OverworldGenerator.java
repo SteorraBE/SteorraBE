@@ -2,6 +2,7 @@ package com.jaiden.steorra.core.world.generator;
 
 import com.jaiden.steorra.api.block.BlockStateRegistry;
 import com.jaiden.steorra.api.world.BlockPosition;
+import com.jaiden.steorra.api.world.WorldSettings;
 import com.jaiden.steorra.api.world.VanillaBiomeIds;
 import com.jaiden.steorra.api.world.chunk.Chunk;
 import com.jaiden.steorra.api.world.chunk.SubChunk;
@@ -9,13 +10,36 @@ import com.jaiden.steorra.api.world.generator.GenerationContext;
 import com.jaiden.steorra.api.world.generator.WorldGenerator;
 
 public final class OverworldGenerator implements WorldGenerator {
-    public enum Version { SURFACE, CAVES, BIOMES, LAVA_POOLS, NATURAL, FRONTIER }
+    public enum Version {
+        SURFACE, CAVES, BIOMES, LAVA_POOLS, NATURAL, FRONTIER, LANDSCAPE, DENSITY, CLIMATE, CAVERNS, DECORATED, STRUCTURES;
+
+        boolean usesLandscape() {
+            return this == LANDSCAPE || usesDensity();
+        }
+
+        boolean usesDensity() {
+            return this == DENSITY || usesClimate();
+        }
+
+        boolean usesClimate() {
+            return this == CLIMATE || usesCaverns();
+        }
+
+        boolean usesCaverns() {
+            return this == CAVERNS || usesDecorations();
+        }
+
+        boolean usesDecorations() {
+            return this == DECORATED || this == STRUCTURES;
+        }
+    }
 
     static final int TOPSOIL_DEPTH = 4;
     private static final int SPAWN_SEARCH_STEP = 8;
     private static final int SPAWN_SEARCH_RADIUS = 512;
     private final int seaLevel;
     private final Version version;
+    private final Structures structures;
 
     public OverworldGenerator(int seaLevel) {
         this(seaLevel, Version.NATURAL);
@@ -28,11 +52,12 @@ public final class OverworldGenerator implements WorldGenerator {
     public OverworldGenerator(int seaLevel, Version version) {
         validateSeaLevel(seaLevel);
         this.seaLevel = seaLevel;
+        this.structures = version == Version.STRUCTURES ? new Structures() : null;
         this.version = java.util.Objects.requireNonNull(version, "version");
     }
 
     private boolean natural() {
-        return version == Version.NATURAL || version == Version.FRONTIER;
+        return version == Version.NATURAL || version == Version.FRONTIER || version.usesLandscape();
     }
 
     private boolean hasBiomes() {
@@ -56,12 +81,25 @@ public final class OverworldGenerator implements WorldGenerator {
         }
         int[][] heights = new int[SubChunk.SIZE][SubChunk.SIZE];
         int[][] biomes = new int[SubChunk.SIZE][SubChunk.SIZE];
+        boolean landscape = version.usesLandscape();
+        long[][] gaps = version.usesDensity() ? new long[SubChunk.SIZE][SubChunk.SIZE] : null;
+        boolean[][] snowCaps = landscape ? new boolean[SubChunk.SIZE][SubChunk.SIZE] : null;
         int lowest = chunk.maxY();
         int startX = chunk.x() * SubChunk.SIZE;
         int startZ = chunk.z() * SubChunk.SIZE;
         long seed = context.seed();
         for (int x = 0; x < SubChunk.SIZE; x++) {
             for (int z = 0; z < SubChunk.SIZE; z++) {
+                if (landscape) {
+                    var column = Landscape.sample(seed, startX + x, startZ + z, seaLevel, chunk.minY(), chunk.maxY(), version);
+                    heights[x][z] = column.height();
+                    biomes[x][z] = column.biome();
+                    snowCaps[x][z] = column.snowy();
+                    if (gaps != null) gaps[x][z] = column.gaps();
+                    int depth = Long.SIZE - Long.numberOfLeadingZeros(column.gaps());
+                    lowest = Math.min(lowest, column.height() - depth);
+                    continue;
+                }
                 int height = surfaceHeight(seed, startX + x, startZ + z, chunk.minY(), chunk.maxY());
                 heights[x][z] = height;
                 biomes[x][z] = hasBiomes()
@@ -78,6 +116,7 @@ public final class OverworldGenerator implements WorldGenerator {
         }
 
         var registry = context.blockStates();
+        var climate = version.usesClimate() ? new ClimateBlocks(registry) : null;
         int stone = id(registry, "stone");
         int deepslate = id(registry, "deepslate");
         int sand = id(registry, "sand");
@@ -87,6 +126,7 @@ public final class OverworldGenerator implements WorldGenerator {
         int water = id(registry, "water");
         int sandstone = hasBiomes() ? id(registry, "sandstone") : sand;
         int snow = natural() ? id(registry, "snow") : 0;
+        int clay = landscape ? id(registry, "clay") : 0;
         int commonRockTop = lowest - TOPSOIL_DEPTH;
         chunk.fillBlockStateId(chunk.minY(), chunk.minY(), id(registry, "bedrock"));
         chunk.fillBlockStateId(chunk.minY() + 1, Math.min(-1, commonRockTop), deepslate);
@@ -95,33 +135,79 @@ public final class OverworldGenerator implements WorldGenerator {
         for (int x = 0; x < SubChunk.SIZE; x++) {
             for (int z = 0; z < SubChunk.SIZE; z++) {
                 int height = heights[x][z];
+                long openings = gaps == null ? 0 : gaps[x][z];
                 for (int y = commonRockTop + 1; y <= height - TOPSOIL_DEPTH; y++) {
+                    int depth = height - y;
+                    if (openings != 0 && depth < Long.SIZE && (openings & (1L << depth)) != 0) continue;
                     chunk.setBlockStateId(x, y, z, y < 0 ? deepslate : stone);
                 }
-                boolean desert = biomes[x][z] == VanillaBiomeIds.DESERT;
-                boolean alpine = natural() && height >= seaLevel + 79;
-                boolean rocky = natural() && height >= seaLevel + 57 && !desert;
-                int soil = desert ? sand : alpine ? stone : rocky ? gravel
-                        : height > seaLevel + 2 ? dirt : height < seaLevel - 9 ? gravel : sand;
-                for (int y = height - TOPSOIL_DEPTH + 1; y < height; y++) {
-                    chunk.setBlockStateId(x, y, z, desert && y < height - 1 ? sandstone : soil);
+                if (climate != null) {
+                    for (int y = height + 1; y <= seaLevel; y++) chunk.setBlockStateId(x, y, z, water);
+                    double patch = valueNoise(seed ^ 0xAC4DL, startX + x, startZ + z, 12);
+                    climate.cover(chunk, x, z, height, seaLevel, biomes[x][z], patch, openings);
+                    continue;
                 }
-                chunk.setBlockStateId(x, height, z, alpine ? snow : soil == dirt ? grass : soil);
+                if (landscape) {
+                    int biome = biomes[x][z];
+                    double patch = valueNoise(seed ^ 0xAC4DL, startX + x, startZ + z, 12);
+                    boolean sandBank = biome == VanillaBiomeIds.DESERT || biome == VanillaBiomeIds.BEACH;
+                    int top = grass;
+                    int soil = dirt;
+                    if (height < seaLevel) {
+                        top = biome == VanillaBiomeIds.RIVER && patch > .4 ? clay
+                                : height < seaLevel - 8 || patch < -.22 ? gravel : sand;
+                        soil = top == clay ? dirt : top;
+                    } else if (sandBank) {
+                        top = soil = sand;
+                    } else if (biome == VanillaBiomeIds.MOUNTAINS && height > seaLevel + 43 + 10 * patch) {
+                        soil = stone;
+                        top = snowCaps[x][z] ? snow : patch < -.38 ? gravel : stone;
+                    }
+                    for (int depth = 1; depth < TOPSOIL_DEPTH; depth++) {
+                        if ((openings & (1L << depth)) != 0) continue;
+                        chunk.setBlockStateId(x, height - depth, z, sandBank && depth >= 2 ? sandstone : soil);
+                    }
+                    chunk.setBlockStateId(x, height, z, top);
+                } else {
+                    boolean desert = biomes[x][z] == VanillaBiomeIds.DESERT;
+                    boolean alpine = natural() && height >= seaLevel + 79;
+                    boolean rocky = natural() && height >= seaLevel + 57 && !desert;
+                    int soil = desert ? sand : alpine ? stone : rocky ? gravel
+                            : height > seaLevel + 2 ? dirt : height < seaLevel - 9 ? gravel : sand;
+                    for (int y = height - TOPSOIL_DEPTH + 1; y < height; y++) {
+                        chunk.setBlockStateId(x, y, z, desert && y < height - 1 ? sandstone : soil);
+                    }
+                    chunk.setBlockStateId(x, height, z, alpine ? snow : soil == dirt ? grass : soil);
+                }
                 for (int y = height + 1; y <= seaLevel; y++) chunk.setBlockStateId(x, y, z, water);
             }
         }
+        Caverns caves = version.usesCaverns() ? new Caverns(context, chunk, heights, seaLevel, stone, deepslate) : null;
         if (version != Version.SURFACE) {
             new OverworldUnderground(chunk, heights, stone, deepslate)
-                    .generate(context, seaLevel, version == Version.LAVA_POOLS || natural(), version == Version.FRONTIER);
+                    .generate(context, seaLevel, version == Version.LAVA_POOLS || natural(), version == Version.FRONTIER || landscape, caves);
         }
+        SurfaceFeatures features = version.usesDecorations()
+                ? new SurfaceFeatures(context, chunk, seaLevel) : null;
+        if (features != null) features.place(chunk, heights);
         if (hasBiomes()) {
             new OverworldSurface(seed, seaLevel, (x, z) -> surfaceHeight(seed, x, z, chunk.minY(), chunk.maxY()),
-                    natural())
-                    .decorate(chunk, registry, heights, biomes);
+                    natural(), version)
+                    .decorate(chunk, registry, heights, biomes, features);
         }
-        if (version == Version.FRONTIER)
-            FrontierFeatures.decorate(context, chunk, heights, biomes, seaLevel);
+        if ((version == Version.FRONTIER || landscape) && (caves == null || !caves.hasEntrance())
+                && (features == null || !features.intersectsRuin()))
+            FrontierFeatures.decorate(context, chunk, heights, biomes, seaLevel, !landscape);
+        if (features != null) features.settleSnow(chunk, heights, biomes);
         setBiomes(chunk, biomes, context.settings().defaultBiomeId());
+        if (caves != null) caves.decorate();
+        if (structures != null) {
+            structures.generate(context, chunk, seaLevel, heights);
+        }
+    }
+
+    public String structureChest(WorldSettings settings, BlockPosition pos) {
+        return structures != null ? structures.chest(settings, seaLevel, pos) : null;
     }
 
     private void setBiomes(Chunk chunk, int[][] biomes, int defaultBiome) {
@@ -153,10 +239,11 @@ public final class OverworldGenerator implements WorldGenerator {
     public BlockPosition spawnNear(long seed, int x, int z) {
         var surface = hasBiomes()
                 ? new OverworldSurface(seed, seaLevel, (bx, bz) -> overworldSurface(seed, bx, bz),
-                    natural()) : null;
+                    natural(), version) : null;
         var exact = drySpawn(seed, x, z, surface);
         if (exact != null) return exact;
-        for (int radius = SPAWN_SEARCH_STEP; radius <= SPAWN_SEARCH_RADIUS; radius += SPAWN_SEARCH_STEP) {
+        int limit = version.usesLandscape() ? 2048 : SPAWN_SEARCH_RADIUS;
+        for (int radius = SPAWN_SEARCH_STEP; radius <= limit; radius += SPAWN_SEARCH_STEP) {
             for (int offset = -radius; offset <= radius; offset += SPAWN_SEARCH_STEP) {
                 var land = drySpawn(seed, x + offset, z - radius, surface);
                 if (land != null) return land;
@@ -174,6 +261,16 @@ public final class OverworldGenerator implements WorldGenerator {
 
     private BlockPosition drySpawn(long seed, int x, int z, OverworldSurface surface) {
         int y = overworldSurface(seed, x, z);
+        if (version.usesCaverns() && y > seaLevel) {
+            for (int dx = -2; dx <= 2; dx++) for (int dz = -2; dz <= 2; dz++) {
+                if (Caverns.openingDepth(seed, x + dx, z + dz, seaLevel, y + 2) > 0) return null;
+            }
+        }
+        if (version.usesLandscape() && y > seaLevel) {
+            if (Math.abs(overworldSurface(seed, x + 1, z) - y) > 1 || Math.abs(overworldSurface(seed, x - 1, z) - y) > 1
+                    || Math.abs(overworldSurface(seed, x, z + 1) - y) > 1 || Math.abs(overworldSurface(seed, x, z - 1) - y) > 1)
+                return null;
+        }
         return y > seaLevel && (surface == null || surface.clearSpawn(x, z, y))
                 ? new BlockPosition(x, y + 1, z) : null;
     }
@@ -184,6 +281,7 @@ public final class OverworldGenerator implements WorldGenerator {
     }
 
     private int surfaceHeight(long seed, int x, int z, int minY, int maxY) {
+        if (version.usesLandscape()) return Landscape.sample(seed, x, z, seaLevel, minY, maxY, version).height();
         if (natural()) {
             int y = NaturalTerrain.height(seed, x, z, seaLevel, minY, maxY);
             if (version != Version.FRONTIER || y <= seaLevel + 6) return y;
@@ -200,6 +298,14 @@ public final class OverworldGenerator implements WorldGenerator {
                 + 2 * valueNoise(seed ^ 0x3845ABC1L, x, z, 10);
         int height = seaLevel + (int) Math.round(52 * continent + (0.25 + 0.75 * hillWeight) * hills);
         return Math.clamp(height, minY + TOPSOIL_DEPTH + 2, maxY - 2);
+    }
+
+    static double valueNoise(long seed, double x, double z, int scale) {
+        double u = x / scale, v = z / scale;
+        int gx = (int) Math.floor(u), gz = (int) Math.floor(v);
+        double tx = smooth(u - gx);
+        return interpolate(interpolate(gridValue(seed, gx, gz), gridValue(seed, gx + 1, gz), tx),
+                interpolate(gridValue(seed, gx, gz + 1), gridValue(seed, gx + 1, gz + 1), tx), smooth(v - gz));
     }
 
     static double valueNoise(long seed, int x, int z, int scale) {

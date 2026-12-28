@@ -3,13 +3,14 @@ package com.jaiden.steorra.core.world;
 import com.jaiden.steorra.api.world.BlockPosition;
 import com.jaiden.steorra.api.world.WorldService.Definition;
 import com.jaiden.steorra.api.world.WorldSettings;
+import com.jaiden.steorra.core.world.generator.OverworldGenerator.Version;
 import java.io.*;
 import java.nio.file.*;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 
 final class PluginWorldCatalog {
-    record Entry(String owner, Definition definition) {}
+    record Entry(String owner, Definition definition, Version terrain) {}
     private final Path root;
     private final Map<String, Entry> entries = new ConcurrentHashMap<>();
 
@@ -30,7 +31,8 @@ final class PluginWorldCatalog {
                         throw new IOException("World identity mismatch in " + dir);
                     var definition = new Definition(settings.id(),name,settings.seed(),
                             Objects.requireNonNull(props.getProperty("generator")),spawn);
-                    var entry = new Entry(Objects.requireNonNull(props.getProperty("owner")), definition);
+                    var entry = new Entry(Objects.requireNonNull(props.getProperty("owner")), definition,
+                            Version.valueOf(props.getProperty("overworldVersion", Version.FRONTIER.name())));
                     if (entries.putIfAbsent(key(name),entry) != null)
                         throw new IOException("Conflicting plugin world name " + name);
                 }
@@ -62,7 +64,17 @@ final class PluginWorldCatalog {
                 .sorted(Comparator.comparing(Definition::name)).toList();
     }
 
+    Version version(String name, UUID id) {
+        Entry entry = find(name);
+        if (entry != null) return entry.terrain();
+        return Files.exists(directory(id)) ? Version.FRONTIER : Version.STRUCTURES;
+    }
+
     void add(String owner, Definition definition) throws IOException {
+        add(owner, definition, version(definition.name(), definition.id()));
+    }
+
+    void add(String owner, Definition definition, Version version) throws IOException {
         Path dir = directory(definition.id());
         Path file = dir.resolve("plugin-world.properties");
         if (Files.exists(file) || find(definition.name()) != null) throw new IOException("World already stored");
@@ -71,6 +83,7 @@ final class PluginWorldCatalog {
         props.setProperty("name",definition.name());
         props.setProperty("seed",Long.toString(definition.seed()));
         props.setProperty("generator",definition.generator());
+        if ("OVERWORLD".equals(definition.generator())) props.setProperty("overworldVersion", version.name());
         props.setProperty("x",Integer.toString(definition.spawn().x()));
         props.setProperty("y",Integer.toString(definition.spawn().y()));
         props.setProperty("z",Integer.toString(definition.spawn().z()));
@@ -79,7 +92,7 @@ final class PluginWorldCatalog {
         try {
             try (var output = Files.newOutputStream(temp)) { props.store(output,null); }
             Files.move(temp,file,StandardCopyOption.ATOMIC_MOVE);
-            entries.put(key(definition.name()),new Entry(owner,definition));
+            entries.put(key(definition.name()),new Entry(owner,definition,version));
         } finally { Files.deleteIfExists(temp); }
     }
 }

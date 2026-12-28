@@ -13,7 +13,7 @@ final class OverworldUnderground {
     private static final double TUNNEL_STEP = 1.7;
     private static final int CAVE_REACH = (int) Math.ceil(TUNNEL_STEPS * TUNNEL_STEP + 7);
     private static final int CAVE_ROOF_DEPTH = OverworldGenerator.TOPSOIL_DEPTH + 4;
-    private static final int LAVA_LEVEL = -48;
+    static final int LAVA_LEVEL = -48;
     private static final int LAST_COLUMN = SubChunk.SIZE - 1;
 
     private final Chunk chunk;
@@ -32,9 +32,10 @@ final class OverworldUnderground {
         startZ = chunk.z() * SubChunk.SIZE;
     }
 
-    void generate(GenerationContext context, int seaLevel, boolean lavaPools, boolean frontier) {
+    void generate(GenerationContext context, int seaLevel, boolean lavaPools, boolean frontier, Caverns caves) {
         if (frontier) carveCaves(context.seed() ^ 0x3a6e9eL, seaLevel - 10);
         carveCaves(context.seed(), seaLevel);
+        if (caves != null) caves.carve();
         var registry = context.blockStates();
         if (lavaPools && chunk.minY() + 2 <= LAVA_LEVEL) {
             fillDeepCaves(registry.stateId(registry.type("minecraft:lava").defaultState()));

@@ -49,7 +49,7 @@ final class ScheduledBlockUpdates {
         return update;
     }
 
-    enum Kind { WHEAT, FALL, FLUID, FIRE, CROP }
+    enum Kind { WHEAT, FALL, FLUID, FIRE, CROP, THAW }
 
     record Update(BlockPosition position, Kind kind, long dueTick) {}
 }

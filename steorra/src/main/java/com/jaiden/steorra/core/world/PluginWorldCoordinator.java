@@ -54,9 +54,9 @@ public final class PluginWorldCoordinator implements AutoCloseable {
         return manager.worlds().stream().filter(w -> w.name().equalsIgnoreCase(name)).findFirst().orElse(null);
     }
 
-    private static WorldGenerator terrain(String id, WorldGenerator custom) {
+    private static WorldGenerator terrain(String id, WorldGenerator custom, OverworldGenerator.Version version) {
         return switch (id) {
-            case "OVERWORLD" -> new OverworldGenerator(63,OverworldGenerator.Version.FRONTIER);
+            case "OVERWORLD" -> new OverworldGenerator(63, version);
             case "FLAT" -> new FlatWorldGenerator(63);
             case "SURVIVAL_FLAT" -> new SurvivalFlatWorldGenerator(63);
             case "VOID" -> new VoidWorldGenerator();
@@ -152,7 +152,7 @@ public final class PluginWorldCoordinator implements AutoCloseable {
                 var settings = PluginWorldCatalog.settings(name,seed,spawn == null ? initial : spawn);
                 if (!legacy && Files.exists(catalog.directory(settings.id())))
                     throw new IllegalArgumentException("World directory already exists");
-                var generator = terrain(id,custom);
+                var generator = terrain(id, custom, catalog.version(name, settings.id()));
                 var landing = generator instanceof OverworldGenerator g ? g.spawnNear(seed,0,0) : settings.spawn();
                 return new Definition(settings.id(),name,seed,id,landing);
             }, d -> activate(d,custom));
@@ -178,7 +178,8 @@ public final class PluginWorldCoordinator implements AutoCloseable {
                 if (find(d.name()) != null || manager.find(d.id()).isPresent() || find(d.id().toString()) != null)
                     throw new IllegalArgumentException("Conflicting world name or ID: "+d.name());
                 var settings = PluginWorldCatalog.settings(d.name(),d.seed(),d.spawn());
-                WorldGenerator generator = terrain(d.generator(),custom);
+                var version = catalog.version(d.name(), d.id());
+                WorldGenerator generator = terrain(d.generator(), custom, version);
                 if (requiresCustom) {
                     var wrapper = new CustomTerrain(custom);
                     wrapper.bind(custom);
@@ -189,7 +190,7 @@ public final class PluginWorldCoordinator implements AutoCloseable {
                 try {
                     result = new World(settings,blocks,provider,generator);
                     result.setRules(manager.defaultWorld().rules());
-                    if (catalog.find(d.name()) == null) catalog.add(owner,d);
+                    if (catalog.find(d.name()) == null) catalog.add(owner, d, version);
                     manager.register(result);
                     owned.put(key(d.name()),result);
                     if (generator instanceof CustomTerrain wrapper) generators.add(wrapper);

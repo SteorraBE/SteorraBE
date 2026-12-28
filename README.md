@@ -21,9 +21,13 @@ git submodule update --init --recursive
 
 Run `mvnw.cmd package` on Windows or `sh mvnw package` on Linux and macOS. The server JAR is built in `steorra/target`. On Windows, launch it with [start.bat](steorra/start.bat) and keep [SteorraLauncher.java](steorra/SteorraLauncher.java) beside it. For a packaged installation, extract the entire Windows ZIP.
 
-Each push to main produces a development build. Beta and stable releases require a manual run. See [build numbers and release channels](docs/releases.md). Use `/version` to check the installed build, Bedrock protocol, plugin API and Network revision.
+Each push to main produces a development build. Beta and stable releases require a manual run. Use `/version` to check the installed build, Bedrock protocol, plugin API and Network revision.
 
-See [Windows updates, rollback, release controls and benchmarks](docs/phase-1-foundation.md) and the [v0.2.0 roadmap](docs/roadmap-0.2.0.md).
+## Generate an Overworld
+
+In the `world` section of `steorra.yml`, set `name` to an unused world name, set `generator` to `overworld` and choose a numeric `seed`. Restart the server. The default preset is still `flat`.
+
+New Overworlds generate 43 surface and ocean biomes. Temperature, rainfall, elevation and distance from the coast influence where you find cherry groves, bamboo jungles, badlands, mushroom islands and frozen rivers. Look for ponds with lily pads, fallen logs, boulders, flower patches and snow on the treetops. Below ground, winding passages, caverns and ravines connect to local aquifers, lush caves and dripstone caves. The terrain generator uses 3D density noise in highlands to shape cliffs, overhangs and natural arches. Villages, desert temples, shipwrecks, mineshafts, strongholds and ancient cities each have a loot chest. These are original, simplified layouts. Structure generation does not spawn residents or activate End portal frames. This is Steorra's own generator. The same seed produces different terrain in vanilla Bedrock. Existing worlds keep their saved terrain version so newly explored chunks match the surrounding map.
 
 ## Import a Java or Bedrock world
 
@@ -44,10 +48,6 @@ Create a branch in the submodule before editing a detached checkout. Commit and 
 
 ## Documentation
 
-[Plugin API 1.2 world management](docs/phase-2-world-api.md) covers persistent worlds, transfers, generators and lifecycle events.
-
-- [Plugin development](docs/plugins.md)
-- [Networking configuration](docs/phase-4-networking.md)
 - [API documentation](https://api-docs-xi.vercel.app/) and [timings viewer](https://api-docs-xi.vercel.app/timings/) · [Website source](https://github.com/SteorraBE/api-docs)
 
 ## License

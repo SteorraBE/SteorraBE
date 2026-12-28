@@ -103,7 +103,7 @@ jobs:
           git tag -a "v$VERSION" -m "Steorra v$VERSION"
           if [[ "$CHANNEL" == stable ]]; then
             python3 .github/release.py --advance
-            git add version.properties steorra/pom.xml plugin-starter/pom.xml docs/plugins.md
+            git add version.properties steorra/pom.xml plugin-starter/pom.xml
             git commit -m "chore: open development after v$VERSION"
             git push --atomic origin HEAD:main "refs/tags/v$VERSION"
           else

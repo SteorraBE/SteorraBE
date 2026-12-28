@@ -169,7 +169,6 @@ def main():
     if args.advance:
         if project_version() != target:
             raise ValueError("Only advance after preparing a stable release")
-        replace(ROOT / "docs/plugins.md", ARTIFACT, target)
         next_target = bump(target, "patch")
         replace(CONFIG, r"(?m)^(server\.version=)[^\n]+($)", next_target)
         return sync(next_target + "-dev.0", api)

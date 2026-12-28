@@ -16,6 +16,12 @@ public record ManagedTerrain(String generator, int surfaceY, Long seed, Overworl
     private static final String LAVA_VERSION = "steorra-terrain-5";
     private static final String NATURAL_VERSION = "steorra-terrain-6";
     private static final String FRONTIER_VERSION = "steorra-terrain-7";
+    private static final String LANDSCAPE_VERSION = "steorra-terrain-8";
+    private static final String DENSITY_VERSION = "steorra-terrain-9";
+    private static final String CLIMATE_VERSION = "steorra-terrain-10";
+    private static final String CAVERNS_VERSION = "steorra-terrain-11";
+    private static final String DECORATED_VERSION = "steorra-terrain-12";
+    private static final String STRUCTURES_VERSION = "steorra-terrain-13";
     private static final String FILE_NAME = "terrain-profile.txt";
 
     public ManagedTerrain {
@@ -63,6 +69,12 @@ public record ManagedTerrain(String generator, int surfaceY, Long seed, Overworl
                     case BIOMES_VERSION -> OverworldGenerator.Version.BIOMES;
                     case LAVA_VERSION -> OverworldGenerator.Version.LAVA_POOLS;
                     case NATURAL_VERSION -> OverworldGenerator.Version.NATURAL;
+                    case STRUCTURES_VERSION -> OverworldGenerator.Version.STRUCTURES;
+                    case DECORATED_VERSION -> OverworldGenerator.Version.DECORATED;
+                    case CAVERNS_VERSION -> OverworldGenerator.Version.CAVERNS;
+                    case CLIMATE_VERSION -> OverworldGenerator.Version.CLIMATE;
+                    case DENSITY_VERSION -> OverworldGenerator.Version.DENSITY;
+                    case LANDSCAPE_VERSION -> OverworldGenerator.Version.LANDSCAPE;
                     case FRONTIER_VERSION -> OverworldGenerator.Version.FRONTIER;
                     default -> null;
                 };
@@ -82,6 +94,12 @@ public record ManagedTerrain(String generator, int surfaceY, Long seed, Overworl
                 case BIOMES -> BIOMES_VERSION;
                 case LAVA_POOLS -> LAVA_VERSION;
                 case NATURAL -> NATURAL_VERSION;
+                case STRUCTURES -> STRUCTURES_VERSION;
+                case DECORATED -> DECORATED_VERSION;
+                case CAVERNS -> CAVERNS_VERSION;
+                case CLIMATE -> CLIMATE_VERSION;
+                case DENSITY -> DENSITY_VERSION;
+                case LANDSCAPE -> LANDSCAPE_VERSION;
                 case FRONTIER -> FRONTIER_VERSION;
             };
             String seedLine = configured.seed == null ? "" : configured.seed + "\n";

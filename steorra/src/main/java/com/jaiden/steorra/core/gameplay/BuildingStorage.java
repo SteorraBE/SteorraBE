@@ -3,12 +3,15 @@ package com.jaiden.steorra.core.gameplay;
 import com.jaiden.steorra.api.event.EventBus;
 import com.jaiden.steorra.api.event.BlockGrowEvent;
 import com.jaiden.steorra.api.event.BlockPhysicsEvent;
+import com.jaiden.steorra.api.event.PlayerBlockPlaceEvent;
 import com.jaiden.steorra.api.event.SpawnerSpawnEvent;
+import com.jaiden.steorra.core.network.bedrock.BedrockProtocol;
 
 import com.jaiden.steorra.api.world.BlockChange;
 import com.jaiden.steorra.api.world.BlockPosition;
 import com.jaiden.steorra.api.world.World;
 import com.jaiden.steorra.core.player.ItemRegistry;
+import com.jaiden.steorra.core.world.generator.OverworldGenerator;
 import com.jaiden.steorra.core.player.PlayerCollision;
 import com.jaiden.steorra.core.player.BuildingInventory;
 import com.jaiden.steorra.core.player.SteorraPlayer;
@@ -100,7 +103,40 @@ public final class BuildingStorage {
     public void unlisten(Runnable listener) { listeners.remove(listener); }
 
     public synchronized List<BuildingInventory.Stack> contents(BlockPosition pos) {
-        return chests.getOrDefault(pos, EMPTY_CHEST);
+        var saved = chests.get(pos);
+        if (saved != null) return saved;
+        if (!(world.generator() instanceof OverworldGenerator)) return EMPTY_CHEST;
+        var chunk = world.loadedChunk(pos.x() >> 4, pos.z() >> 4).orElse(null);
+        if (chunk == null || pos.y() < chunk.minY() || pos.y() > chunk.maxY()
+                || !BlockAttachments.CHEST.equals(chunk.blockState(pos.x() & 15, pos.y(), pos.z() & 15, world.blockStates()).identifier()))
+            return EMPTY_CHEST;
+        return chests.computeIfAbsent(pos, key -> initialChest(world, key));
+    }
+
+    static List<BuildingInventory.Stack> initialChest(World world, BlockPosition pos) {
+        if (!(world.generator() instanceof OverworldGenerator generator)) return EMPTY_CHEST;
+        String kind = generator.structureChest(world.settings(), pos);
+        if (kind == null) return EMPTY_CHEST;
+        String[] pool = switch (kind) {
+            case "VILLAGE" -> new String[]{"bread", "wheat", "apple", "iron_ingot"};
+            case "TEMPLE" -> new String[]{"gold_ingot", "bone", "rotten_flesh", "iron_ingot"};
+            case "SHIPWRECK" -> new String[]{"iron_ingot", "paper", "coal", "gold_ingot"};
+            case "MINESHAFT" -> new String[]{"coal", "iron_ingot", "bread", "rail"};
+            case "STRONGHOLD" -> new String[]{"book", "ender_pearl", "iron_ingot", "bread"};
+            case "ANCIENT_CITY" -> new String[]{"gold_ingot", "book", "coal", "diamond"};
+            default -> throw new IllegalArgumentException("Unknown structure " + kind);
+        };
+        var random = new SplittableRandom(world.seed() ^ pos.x() * 0x9E3779B97F4A7C15L ^ pos.z() * 0xD1B54A32D192ED03L);
+        var slots = new ArrayList<>(EMPTY_CHEST);
+        for (String name : pool) {
+            int material = ItemRegistry.materialIndex("minecraft:" + name);
+            if (material < 0) continue;
+            int index;
+            do index = random.nextInt(CHEST_SIZE); while (slots.get(index).count() != 0);
+            int count = name.equals("diamond") ? 1 : random.nextInt(1, 5);
+            slots.set(index, new BuildingInventory.Stack(material, Math.min(count, ItemRegistry.MATERIALS.get(material).maxStackSize())));
+        }
+        return List.copyOf(slots);
     }
 
     public synchronized void setContents(BlockPosition pos, List<BuildingInventory.Stack> items) {
@@ -650,6 +686,14 @@ public final class BuildingStorage {
                 switch (update.kind()) {
                     case WHEAT -> growCrop(pos, Crop.MATURE);
                     case CROP -> growCrop(pos, 1);
+                    case THAW -> {
+                        var ice = BlockAttachments.state(world, pos);
+                        if (ice.identifier().equals("minecraft:frosted_ice")) {
+                            var registry = world.blockStates();
+                            int water = registry.stateId(registry.type("minecraft:water").defaultState());
+                            world.compareAndSetBlockStateId(pos, registry.stateId(ice), water);
+                        }
+                    }
                     case FALL -> fall(pos);
                     case FLUID -> fluids.tick(pos);
                     case FIRE -> { if (world.rules().fireTick()) fire.tick(pos); }
@@ -697,6 +741,35 @@ public final class BuildingStorage {
                 || kind != ScheduledBlockUpdates.Kind.FLUID && pos.y() == world.settings().minY()) return;
         updates.schedule(pos, kind, delay);
         dirty = true;
+    }
+
+    public void frostWalk(SteorraPlayer actor, int level) {
+        if (level <= 0 || !actor.onGround() || actor.world() != world || !actor.alive()) return;
+        int cx = (int) Math.floor(actor.x()), cz = (int) Math.floor(actor.z());
+        int y = (int) Math.floor(actor.y() - BedrockProtocol.PLAYER_POSITION_OFFSET + 0.01) - 1;
+        if (y <= world.settings().minY() || y >= world.settings().maxY()) return;
+        var registry = world.blockStates();
+        var ice = registry.type("minecraft:frosted_ice").defaultState();
+        int radius = 2 + Math.min(level, 2);
+        for (int x = cx - radius; x <= cx + radius; x++) for (int z = cz - radius; z <= cz + radius; z++) {
+            int dx = x - cx, dz = z - cz;
+            if (dx * dx + dz * dz > radius * radius || !world.rules().contains(x, z)
+                    || world.loadedChunk(x >> 4, z >> 4).isEmpty()) continue;
+            var water = world.blockState(x, y, z);
+            if (!water.identifier().equals("minecraft:water")
+                    || water.properties().get("liquid_depth") instanceof Number depth && depth.intValue() != 0
+                    || !world.blockState(x, y + 1, z).identifier().equals(AIR)) continue;
+            var pos = new BlockPosition(x, y, z);
+            if (eventBus != null) {
+                var edit = new PlayerBlockPlaceEvent.Edit(pos, water, ice);
+                var event = new PlayerBlockPlaceEvent(actor, world, List.of(edit),
+                        PlayerBlockPlaceEvent.Cause.ITEM);
+                eventBus.call(event);
+                if (actor.world() != world || !actor.alive()) return;
+                if (event.isCancelled()) continue;
+            }
+            world.compareAndSetBlockStateId(pos, registry.stateId(water), registry.stateId(ice));
+        }
     }
 
     private void growCrop(BlockPosition pos, int stages) {
@@ -762,6 +835,8 @@ public final class BuildingStorage {
             }
         }
         fluids.changed(change);
+        if (newId.equals("minecraft:frosted_ice"))
+            schedule(change.position(), ScheduledBlockUpdates.Kind.THAW, java.util.concurrent.ThreadLocalRandom.current().nextInt(60, 121));
         fire.changed(change);
         if (!oldId.equals(SPAWNER) && newId.equals(SPAWNER)) {
             synchronized (this) {
@@ -820,16 +895,18 @@ public final class BuildingStorage {
         }
         if (change.newState().identifier().equals(BlockAttachments.CHEST)) {
             synchronized (this) {
-                if (chests.putIfAbsent(change.position(), EMPTY_CHEST) == null) changed();
+                if (!change.oldState().identifier().equals(BlockAttachments.CHEST)
+                        && chests.putIfAbsent(change.position(), EMPTY_CHEST) == null) changed();
             }
         } else if (change.oldState().identifier().equals(BlockAttachments.CHEST)
                 && !change.newState().identifier().equals(BlockAttachments.CHEST)) {
             synchronized (this) {
                 var pos = change.position();
                 var removed = chests.remove(pos);
-                if (removed != null) {
-                    changed();
-                    for (var stack : removed) drop(stack, pos.x() + 0.5F, pos.y() + 0.25F, pos.z() + 0.5F);
+                if (removed == null) removed = initialChest(world, pos);
+                changed();
+                for (var stack : removed) {
+                    if (stack.count() > 0) drop(stack, pos.x() + 0.5F, pos.y() + 0.25F, pos.z() + 0.5F);
                 }
             }
         }

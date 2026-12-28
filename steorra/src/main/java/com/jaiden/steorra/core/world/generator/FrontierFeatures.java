@@ -9,7 +9,7 @@ import java.util.SplittableRandom;
 final class FrontierFeatures {
     private FrontierFeatures() {}
 
-    static void decorate(GenerationContext context, Chunk chunk, int[][] heights, int[][] biomes, int sea) {
+    static void decorate(GenerationContext context, Chunk chunk, int[][] heights, int[][] biomes, int sea, boolean addSpruce) {
         var spawn = context.settings().spawn();
         if (Math.abs(chunk.x() - (spawn.x() >> 4)) <= 1 && Math.abs(chunk.z() - (spawn.z() >> 4)) <= 1) return;
         var random = new SplittableRandom(OverworldGenerator.coordinateSeed(context.seed() ^ 0x234bcL,
@@ -19,6 +19,7 @@ final class FrontierFeatures {
             ruin(context, chunk, heights, y, random);
             return;
         }
+        if (!addSpruce) return;
         for (int x = 3; x <= 12; x += 5) for (int z = 3; z <= 12; z += 5) {
             if (biomes[x][z] != VanillaBiomeIds.TAIGA || !random.nextBoolean()) continue;
             int base = heights[x][z], height = random.nextInt(5, 9);

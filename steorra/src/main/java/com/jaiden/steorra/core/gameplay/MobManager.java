@@ -24,13 +24,13 @@ import java.util.function.Consumer;
 import java.nio.file.Path;
 
 public final class MobManager {
-    public static final int UPDATE_INTERVAL = 4;
+    public static final int UPDATE_INTERVAL = 2;
     public static final int NATURAL_SPAWN_INTERVAL = 20 * 5;
     private static final int MAX_ANIMALS = 32;
     private static final int MAX_MOBS_WITH_SPAWNERS = 128;
     private static final int NEARBY_ANIMAL_LIMIT = 4;
     private static final int NEARBY_ZOMBIE_LIMIT = 3;
-    private static final float CHASE_STEP = 0.42F;
+    private static final float CHASE_STEP = 0.105F * UPDATE_INTERVAL;
     private static final int ZOMBIE_ATTACK_INTERVAL = 24;
     private static final int HERD_RADIUS = 32;
     private static final int MIN_SPAWN_DISTANCE = 8;
@@ -43,9 +43,9 @@ public final class MobManager {
     static final int BREED_COOLDOWN_TICKS = 20 * 60 * 5;
     static final int GROW_TICKS = 20 * 60 * 20;
     private static final int BREED_RANGE = 4;
-    private static final float STEP = 0.20F;
-    private static final float FOLLOW_STEP = 0.32F;
-    private static final float FLEE_STEP = 0.48F;
+    private static final float STEP = 0.05F * UPDATE_INTERVAL;
+    private static final float FOLLOW_STEP = 0.08F * UPDATE_INTERVAL;
+    private static final float FLEE_STEP = 0.12F * UPDATE_INTERVAL;
     private static final int FLEE_TICKS = 20 * 2;
     private static final float ROAM_RADIUS = 8;
 
@@ -341,7 +341,7 @@ public final class MobManager {
     public synchronized boolean tick(Predicate<Mob> hasNearbyViewer, List<FollowTarget> targets,
                                      List<HostileTarget> hostileTargets, Consumer<Strike> strikes) {
         boolean changed = false;
-        routeSearchesLeft = 4;
+        routeSearchesLeft = UPDATE_INTERVAL;
         for (var iterator = animals.iterator(); iterator.hasNext();) {
             var state = iterator.next();
             Mob mob = state.mob;
@@ -388,6 +388,7 @@ public final class MobManager {
                 }
                 continue;
             }
+            state.replanTicks = Math.max(0, state.replanTicks - UPDATE_INTERVAL);
             changed |= tickAge(state);
             changed |= state.mob.species().hostile()
                     ? chase(state, hostileTargets, strikes) : move(state, targets);
@@ -430,7 +431,8 @@ public final class MobManager {
             y = target == null ? 65 : Math.max(65, target.feetY());
         }
         double dx = x - mob.x(), dy = y - mob.feetY(), dz = z - mob.z();
-        double step = 3.2 / Math.max(3.2, Math.sqrt(dx * dx + dy * dy + dz * dz));
+        double speed = 0.8 * UPDATE_INTERVAL;
+        double step = speed / Math.max(speed, Math.sqrt(dx * dx + dy * dy + dz * dz));
         float yaw = dx == 0 && dz == 0 ? mob.yaw() : (float) Math.toDegrees(Math.atan2(-dx, dz));
         state.mob = new Mob(mob.runtimeId(), mob.species(), mob.world(), (float) (mob.x() + dx * step),
                 (float) (mob.feetY() + dy * step), (float) (mob.z() + dz * step), yaw, mob.health(), false, false);
@@ -509,7 +511,6 @@ public final class MobManager {
     private boolean move(MobState state, List<FollowTarget> targets) {
         Mob mob = state.mob;
         Point from = new Point(mob.x(), mob.feetY(), mob.z());
-        state.replanTicks = Math.max(0, state.replanTicks - UPDATE_INTERVAL);
         Point goal;
         float speed;
         if (state.fleeTicks > 0) {
@@ -534,13 +535,17 @@ public final class MobManager {
             return updatePosition(state, from, next);
         }
         state.route.clear();
-        float yaw = state.stepsLeft-- > 0 ? mob.yaw() : random.nextInt(360);
-        if (state.stepsLeft < 0) state.stepsLeft = random.nextInt(5, 16);
+        float yaw = mob.yaw();
+        if (state.roamTicks <= 0) {
+            yaw = random.nextInt(360);
+            state.roamTicks = random.nextInt(6, 17) * 4;
+        }
+        state.roamTicks -= UPDATE_INTERVAL;
         double angle = Math.toRadians(yaw);
         var ahead = new Point(from.x() - (float) Math.sin(angle), from.y(), from.z() + (float) Math.cos(angle));
         var next = MobNavigation.step(mob.world(), from, ahead, STEP, mob.width(), mob.height());
         if (next == null || distanceSquared(next.x(), next.z(), state.originX, state.originZ) > ROAM_RADIUS * ROAM_RADIUS) {
-            state.stepsLeft = 0;
+            state.roamTicks = 0;
             return false;
         }
         return updatePosition(state, from, next);
@@ -729,7 +734,7 @@ public final class MobManager {
         private int replanTicks;
         private Point routeGoal;
         private ArrayDeque<Point> route = new ArrayDeque<>();
-        private int stepsLeft;
+        private int roamTicks;
         private int inactiveTicks;
         private int deathTicks;
         private int attackTicks;

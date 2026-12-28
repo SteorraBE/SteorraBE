@@ -12,6 +12,7 @@ import com.jaiden.steorra.core.gameplay.block.VanillaBlockBreakRegistry;
 import com.jaiden.steorra.core.network.bedrock.BedrockBinary;
 import com.jaiden.steorra.core.network.bedrock.packet.PlayerActionType;
 import com.jaiden.steorra.core.network.bedrock.packet.PlayerAuthInputPacket;
+import com.jaiden.steorra.core.player.PlayerCollision;
 import com.jaiden.steorra.core.player.SteorraPlayer;
 import com.jaiden.steorra.core.player.BuildingInventory.Stack;
 import com.jaiden.steorra.api.item.EnchantmentRegistry;
@@ -69,7 +70,7 @@ public final class PlayerBlockBreakProcessor {
                 }
                 case PREDICT_DESTROY_BLOCK -> {
                     if (activeTarget != null && activeTarget.equals(position)) {
-                        double firstTick = miningSpeed(VanillaBlockBreakRegistry.profile(
+                        double firstTick = miningSpeed(player, VanillaBlockBreakRegistry.profile(
                                 world.blockStates().state(activeStateId)).progressPerTick(miningTool));
                         if (progress + firstTick >= BlockBreakProfile.COMPLETE_PROGRESS) {
                             complete(world, player, broken, corrections);
@@ -180,7 +181,7 @@ public final class PlayerBlockBreakProcessor {
         if (position.equals(activeTarget) && stateId == activeStateId) return;
         stop(world);
 
-        int requiredTicks = profile.ticksToBreak(miningTool);
+        int requiredTicks = breakTicks(miningSpeed(player, profile.progressPerTick(miningTool)));
         if (requiredTicks == Integer.MAX_VALUE) return;
 
         activeTarget = position;
@@ -202,9 +203,14 @@ public final class PlayerBlockBreakProcessor {
         if (Long.compareUnsigned(inputTick, lastProgressInputTick) > 0) {
             long elapsed = inputTick - lastProgressInputTick;
             BlockState state = world.blockStates().state(activeStateId);
-            double perTick = miningSpeed(VanillaBlockBreakRegistry.profile(state).progressPerTick(miningTool));
+            double perTick = miningSpeed(player, VanillaBlockBreakRegistry.profile(state).progressPerTick(miningTool));
             progress += unsignedElapsedAsDouble(elapsed) * perTick;
             lastProgressInputTick = inputTick;
+            int duration = breakTicks(perTick);
+            if (duration != ticksToBreak && !ready()) {
+                ticksToBreak = duration;
+                world.publishBlockBreakProgress(activeTarget, BlockBreakProgress.Phase.SPEED, duration);
+            }
         }
         if (ready()) complete(world, player, broken, corrections);
     }
@@ -213,7 +219,16 @@ public final class PlayerBlockBreakProcessor {
         return activeTarget != null && progress >= BlockBreakProfile.COMPLETE_PROGRESS;
     }
 
-    private double miningSpeed(double base) {
+    private static int breakTicks(double progress) {
+        if (!(progress > 0)) return Integer.MAX_VALUE;
+        return Math.max(1, (int) Math.ceil(BlockBreakProfile.COMPLETE_PROGRESS / progress));
+    }
+
+    private double miningSpeed(SteorraPlayer player, double base) {
+        if (PlayerCollision.submergedWithoutAir(
+                player.world(), player.x(), player.y(), player.z())
+                && EnchantmentRegistry.level(player.survivalSlots().armor().getFirst(), "aqua_affinity") == 0)
+            base *= 0.2;
         return miningStack.count() == 0 ? base : EnchantmentRegistry.global().miningSpeed(miningStack, base);
     }
 

@@ -1,5 +1,6 @@
 package com.jaiden.steorra.core.player;
 
+import com.jaiden.steorra.api.item.EnchantmentRegistry;
 import com.jaiden.steorra.core.gameplay.block.MiningTool;
 import com.jaiden.steorra.core.gameplay.ActivePotion;
 import com.jaiden.steorra.core.gameplay.SplashPotion;
@@ -44,6 +45,7 @@ public final class SteorraPlayer {
     private PlayerInventory inventory = PlayerInventory.starter();
     private java.util.List<BuildingInventory.Stack> enderChest = PlayerData.EMPTY_ENDER_CHEST;
     private PlayerExperience experience = PlayerExperience.EMPTY;
+    private boolean mendingUpdate;
     private long inputTick;
     private boolean initialized;
     private boolean closed;
@@ -232,11 +234,17 @@ public final class SteorraPlayer {
     }
 
     public synchronized boolean commitWorkstation(PlayerInventory expected, BuildingInventory updated, int levels) {
+        if (!takesSurvivalDamage()) return false;
+        return commitWorkstation(expected, gameMode(), updated, expected.equipment(), levels, levels);
+    }
+
+    public synchronized boolean commitWorkstation(PlayerInventory expected, int mode, BuildingInventory updated,
+                                                   SurvivalSlots equipment, int required, int levels) {
         ensureOpen();
-        if (!alive() || !takesSurvivalDamage() || inventory != expected || levels < 0
-                || experience.level() < levels) return false;
-        var remaining = experience.spendLevels(levels);
-        inventory = new PlayerInventory(expected.selectedSlot(), updated, expected.equipment());
+        if (!alive() || gameMode() != mode || inventory != expected || levels < 0 || required < levels
+                || mode != 1 && (!takesSurvivalDamage() || experience.level() < required)) return false;
+        var remaining = mode == 1 ? experience : experience.spendLevels(levels);
+        inventory = new PlayerInventory(expected.selectedSlot(), updated, equipment);
         experience = remaining;
         return true;
     }
@@ -248,12 +256,43 @@ public final class SteorraPlayer {
     }
 
     public synchronized boolean awardExperience(int points) {
-        if (!alive() || !takesSurvivalDamage()) return false;
-        PlayerExperience next = experience.add(points);
-        if (next == experience) return false;
+        if (!alive() || !takesSurvivalDamage() || points <= 0) return false;
+        int remaining = points;
+        var armor = inventory.equipment().armor();
+        int start = java.util.concurrent.ThreadLocalRandom.current().nextInt(armor.size() + 1);
+        for (int i = 0; i <= armor.size() && remaining > 0; i++) {
+            int slot = (start + i) % (armor.size() + 1);
+            boolean hand = slot == armor.size();
+            var item = hand ? inventory.held() : armor.get(slot);
+            if (item.damage() == 0 || EnchantmentRegistry.level(item, "mending") == 0)
+                continue;
+            int repair = (int) Math.min(item.damage(), 2L * remaining);
+            var repaired = new BuildingInventory.Stack(item.materialIndex(), item.count(), item.damage() - repair, item.metadata());
+            if (hand) {
+                inventory = inventory.withContents(inventory.contents().withSlot(inventory.selectedSlot(), repaired));
+            } else {
+                var updated = new java.util.ArrayList<>(armor);
+                updated.set(slot, repaired);
+                var owned = inventory.equipment();
+                inventory = new PlayerInventory(inventory.selectedSlot(), inventory.contents(),
+                        new SurvivalSlots(updated, owned.handGrid(), owned.tableGrid()));
+                armor = inventory.equipment().armor();
+            }
+            remaining -= Math.ceilDiv(repair, 2);
+            mendingUpdate = true;
+        }
+        PlayerExperience next = remaining == 0 ? experience : experience.add(remaining);
+        if (next == experience && remaining == points) return false;
         experience = next;
         return true;
     }
+
+    public synchronized boolean takeMendingUpdate() {
+        boolean pending = mendingUpdate;
+        mendingUpdate = false;
+        return pending;
+    }
+
     public long inputTick() { return inputTick; }
     public boolean initialized() { return initialized; }
     public boolean closed() { return closed; }

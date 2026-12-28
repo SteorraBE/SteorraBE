@@ -3,10 +3,8 @@ package com.jaiden.steorra.core.gameplay;
 import com.jaiden.steorra.api.item.ItemMetadata;
 import com.jaiden.steorra.api.world.BlockPosition;
 import com.jaiden.steorra.api.world.World;
-import com.jaiden.steorra.core.player.BuildingInventory;
 import com.jaiden.steorra.core.player.BuildingInventory.Stack;
 import com.jaiden.steorra.core.player.ItemRegistry;
-import com.jaiden.steorra.core.player.PlayerInventory;
 import com.jaiden.steorra.core.player.SurvivalSlots;
 
 import java.util.ArrayList;
@@ -19,10 +17,20 @@ public final class EquipmentWorkstation {
     public static final String ANVIL = "minecraft:anvil";
 
     public static final String BOOK = "minecraft:enchanted_book";
-    private static final List<String> BOOK_KEYS = List.of("protection", "fire_protection", "projectile_protection",
+    private static final List<String> TABLE_KEYS = List.of("protection", "fire_protection", "projectile_protection",
             "blast_protection", "thorns", "respiration", "feather_falling", "sharpness", "smite", "fire_aspect",
             "knockback", "looting", "power", "punch", "flame", "infinity", "efficiency", "fortune",
-            "silk_touch", "lure", "luck_of_the_sea", "unbreaking");
+            "silk_touch", "lure", "luck_of_the_sea", "unbreaking", "aqua_affinity", "depth_strider",
+            "bane_of_arthropods");
+    private static final List<String> TREASURE = List.of("mending", "frost_walker", "soul_speed",
+            "swift_sneak", "binding", "vanishing");
+    private static final List<String> BOOK_KEYS = java.util.stream.Stream.concat(TABLE_KEYS.stream(), TREASURE.stream()).toList();
+
+    public static Stack fishingBook(int roll) {
+        String key = BOOK_KEYS.get(Math.floorMod(roll, BOOK_KEYS.size()));
+        return enchanted(new Stack(ItemRegistry.materialIndex(BOOK), 1),
+                Map.of("minecraft:" + key, Math.min(2, limit(key))), 0);
+    }
 
     private EquipmentWorkstation() {}
 
@@ -39,27 +47,19 @@ public final class EquipmentWorkstation {
             case "minecraft:chipped_anvil" -> "minecraft:damaged_anvil";
             default -> "minecraft:air";
         };
+        if (registry.findType(next).isEmpty()) return;
         var after = registry.findState(next, before.properties()).orElse(registry.type(next).defaultState());
         world.compareAndSetBlockStateId(pos, registry.stateId(before), registry.stateId(after));
     }
 
-    public static boolean canRename(PlayerInventory inventory) {
-        var held = inventory.held();
-        return held.count() > 0 && held.metadata().customId().isEmpty() && held.metadata().uniqueId() == null
-                && inventory.contents().cursor().count() == 0;
-    }
-
-    public static WorkstationOffer rename(PlayerInventory inventory, String name) {
-        if (!canRename(inventory) || name == null || name.length() > 50
+    private static Stack rename(Stack item, String name) {
+        var m = item.metadata();
+        if (!m.customId().isEmpty() || m.uniqueId() != null || name.length() > 50
                 || name.chars().anyMatch(Character::isISOControl) || name.indexOf('\u00a7') >= 0) return null;
-        var held = inventory.held();
-        var m = held.metadata();
         name = name.strip();
         if (m.name().equals(name)) return null;
-        var updated = held.withMetadata(new ItemMetadata(m.customId(), name, m.lore(), m.persistentData(), m.customNbt(),
+        return item.withMetadata(new ItemMetadata(m.customId(), name, m.lore(), m.persistentData(), m.customNbt(),
                 m.enchantments(), m.glow(), m.unbreakable(), m.maxDurability(), m.uniqueId(), m.maxStackSize()));
-        return new WorkstationOffer(name.isEmpty() ? "Remove name" : "Rename item", 1,
-                inventory.contents().withSlot(inventory.selectedSlot(), updated));
     }
 
     public static int bookshelves(World world, BlockPosition table) {
@@ -79,54 +79,78 @@ public final class EquipmentWorkstation {
         return count;
     }
 
-    public static List<WorkstationOffer> offers(String station, PlayerInventory inventory, int shelves) {
-        Stack held = inventory.held();
+    public record EnchantChoice(Stack result, String key, int level, int required, int cost) {}
+
+    public static List<EnchantChoice> enchantments(Stack held, int shelves, long seed) {
         if (held.count() != 1 || held.metadata().unbreakable() || !held.metadata().customId().isEmpty()
-                || inventory.contents().cursor().count() != 0) return List.of();
+                || !held.metadata().enchantments().isEmpty()) return List.of();
         var material = ItemRegistry.MATERIALS.get(held.materialIndex());
-        int max = held.metadata().durability(material.maxDurability());
         boolean book = material.identifier().equals("minecraft:book") && held.metadata().equals(ItemMetadata.EMPTY);
-        boolean enchantedBook = material.identifier().equals(BOOK);
-        if (max <= 0 && !(book && station.equals(TABLE)) && !(enchantedBook && isAnvil(station))) return List.of();
-        var options = new ArrayList<WorkstationOffer>();
-        String name = material.identifier().substring("minecraft:".length());
-        if (station.equals(TABLE) && held.metadata().enchantments().isEmpty()) {
-            int tier = shelves >= 15 ? 3 : shelves >= 5 ? 2 : 1;
-            for (String enchant : book ? BOOK_KEYS : applicable(held, name)) {
-                int level = Math.min(tier, limit(enchant));
-                BuildingInventory paid = WorkstationOffer.consume(inventory.contents(), "minecraft:lapis_lazuli", level);
-                if (paid == null) continue;
-                var result = enchanted(book ? new Stack(ItemRegistry.materialIndex(BOOK), 1) : held, Map.of("minecraft:" + enchant, level), held.damage());
-                options.add(new WorkstationOffer(enchant.replace('_', ' ') + " " + level + " / " + level + " lapis",
-                        level, paid.withSlot(inventory.selectedSlot(), result)));
+        if (!book && held.metadata().durability(material.maxDurability()) <= 0) return List.of();
+        var keys = new ArrayList<>(book ? TABLE_KEYS : applicable(held, material.identifier().substring(10)));
+        keys.removeAll(TREASURE);
+        shelves = Math.clamp(shelves, 0, 15);
+        if (keys.isEmpty()) return List.of();
+        var random = new java.util.Random(seed + held.materialIndex());
+        java.util.Collections.shuffle(keys, random);
+        int base = 1 + random.nextInt(8) + shelves / 2 + random.nextInt(shelves + 1);
+        int[] levels = {Math.max(base / 3, 1), base * 2 / 3 + 1, Math.max(base, shelves * 2)};
+        var choices = new ArrayList<EnchantChoice>();
+        for (int i = 0; i < 3; i++) {
+            String key = keys.get(i % keys.size());
+            int power = levels[i] + random.nextInt(4);
+            int level = Math.min(limit(key), 1 + power / 8);
+            var enchants = new LinkedHashMap<String, Integer>();
+            enchants.put("minecraft:" + key, level);
+            for (int j = 1; j < keys.size() && enchants.size() < 3; j++) {
+                String bonus = keys.get((i + j) % keys.size());
+                if (conflicts(enchants, bonus)) continue;
+                if (random.nextInt(50) >= power) break;
+                power /= 2;
+                enchants.put("minecraft:" + bonus, Math.min(limit(bonus), 1 + power / 8));
             }
-        } else if (isAnvil(station)) {
+            var output = enchanted(book ? new Stack(ItemRegistry.materialIndex(BOOK), 1) : held,
+                    enchants, held.damage());
+            choices.add(new EnchantChoice(output, key, level, Math.max(i + 1, levels[i]), i + 1));
+        }
+        return List.copyOf(choices);
+    }
+
+    public record AnvilResult(Stack output, Stack remainder, int levels) {}
+
+    public static AnvilResult anvil(Stack input, Stack material, String newName) {
+        if (input.count() == 0) return null;
+        Stack output = input;
+        int levels = 0;
+        if (material.count() > 0) {
+            if (input.count() != 1 || input.metadata().unbreakable() || !input.metadata().customId().isEmpty()) return null;
+            var type = ItemRegistry.MATERIALS.get(input.materialIndex());
+            int max = input.metadata().durability(type.maxDurability());
+            if (max <= 0 && !type.identifier().equals(BOOK)) return null;
+            String name = type.identifier().substring("minecraft:".length());
             String repair = repairMaterial(name);
-            if (repair != null && held.damage() > 0) {
+            if (repair != null && input.damage() > 0 && material.metadata().equals(ItemMetadata.EMPTY)
+                    && material.materialIndex() == ItemRegistry.materialIndex("minecraft:" + repair)) {
                 int unit = Math.max(1, max / 4);
-                int needed = Math.ceilDiv(held.damage(), unit);
-                for (int n = 1; n <= needed; n++) {
-                    var paid = WorkstationOffer.consume(inventory.contents(), "minecraft:" + repair, n);
-                    if (paid == null) break;
-                    var result = new Stack(held.materialIndex(), 1, Math.max(0, held.damage() - unit * n), held.metadata());
-                    options.add(new WorkstationOffer("Repair with " + n + " " + repair.replace('_', ' ') + " / "
-                            + (max - result.damage()) + " of " + max, n, paid.withSlot(inventory.selectedSlot(), result)));
-                }
-            }
-            for (int slot = 0; slot < BuildingInventory.SIZE; slot++) {
-                var donor = inventory.contents().slots().get(slot);
-                boolean fromBook = donor.materialIndex() == ItemRegistry.materialIndex(BOOK);
-                if (slot == inventory.selectedSlot() || (!fromBook && donor.materialIndex() != held.materialIndex())
-                        || donor.count() != 1 || protectedItem(donor.metadata())) continue;
-                Stack merged = combine(held, donor, name, max);
-                if (merged.equals(held)) continue;
-                var paid = inventory.contents().withSlot(slot, Stack.EMPTY).withSlot(inventory.selectedSlot(), merged);
-                String label = fromBook ? "Apply book from slot " + (slot + 1)
-                        : "Combine with slot " + (slot + 1) + " / " + (max - merged.damage()) + " of " + max;
-                options.add(new WorkstationOffer(label, 2, paid));
+                levels = Math.min(material.count(), Math.ceilDiv(input.damage(), unit));
+                output = new Stack(input.materialIndex(), 1, Math.max(0, input.damage() - unit * levels), input.metadata());
+                material = material.withCount(material.count() - levels);
+            } else {
+                boolean book = material.materialIndex() == ItemRegistry.materialIndex(BOOK);
+                if ((!book && material.materialIndex() != input.materialIndex()) || material.count() != 1
+                        || protectedItem(material.metadata())) return null;
+                output = combine(input, material, name, max);
+                if (output.equals(input)) return null;
+                material = Stack.EMPTY;
+                levels = 2;
             }
         }
-        return List.copyOf(options);
+        if (newName != null && !newName.equals(input.metadata().name())) {
+            output = rename(output, newName);
+            if (output == null) return null;
+            levels++;
+        }
+        return levels == 0 ? null : new AnvilResult(output, material, levels);
     }
 
     private static boolean protectedItem(ItemMetadata m) {
@@ -152,19 +176,23 @@ public final class EquipmentWorkstation {
         return enchanted(held, enchants, damage);
     }
 
-    private static boolean conflicts(Map<String, Integer> enchants, String key) {
-        String other = switch (key) {
-            case "silk_touch" -> "fortune";
-            case "fortune" -> "silk_touch";
-            case "sharpness" -> "smite";
-            case "smite" -> "sharpness";
-            case "infinity" -> "mending";
-            default -> "";
+    private static int conflictGroup(String key) {
+        return switch (key) {
+            case "protection", "fire_protection", "blast_protection", "projectile_protection" -> 1;
+            case "sharpness", "smite", "bane_of_arthropods" -> 2;
+            case "silk_touch", "fortune" -> 3;
+            case "infinity", "mending" -> 4;
+            case "depth_strider", "frost_walker" -> 5;
+            default -> 0;
         };
-        if (!other.isEmpty() && (enchants.containsKey(other) || enchants.containsKey("minecraft:" + other))) return true;
-        if (key.endsWith("protection")) {
-            for (String entry : enchants.keySet())
-                if (entry.endsWith("protection") && !entry.equals(key) && !entry.equals("minecraft:" + key)) return true;
+    }
+
+    private static boolean conflicts(Map<String, Integer> enchants, String key) {
+        int group = conflictGroup(key);
+        if (group == 0) return false;
+        for (String entry : enchants.keySet()) {
+            String existing = entry.startsWith("minecraft:") ? entry.substring(10) : entry;
+            if (!key.equals(existing) && conflictGroup(existing) == group) return true;
         }
         return false;
     }
@@ -178,10 +206,10 @@ public final class EquipmentWorkstation {
 
     private static int limit(String key) {
         return switch (key) {
-            case "sharpness", "smite", "power", "efficiency" -> 5;
+            case "sharpness", "smite", "bane_of_arthropods", "power", "efficiency" -> 5;
             case "protection", "blast_protection", "projectile_protection", "fire_protection", "feather_falling" -> 4;
-            case "knockback", "punch", "fire_aspect" -> 2;
-            case "silk_touch", "infinity", "flame" -> 1;
+            case "knockback", "punch", "fire_aspect", "frost_walker" -> 2;
+            case "silk_touch", "infinity", "flame", "aqua_affinity", "mending", "binding", "vanishing" -> 1;
             default -> 3;
         };
     }
@@ -192,18 +220,23 @@ public final class EquipmentWorkstation {
         int armor = SurvivalSlots.armorSlot(held);
         if (armor >= 0) {
             keys.addAll(List.of("protection", "fire_protection", "projectile_protection", "blast_protection", "thorns"));
-            if (armor == 0) keys.add("respiration");
-            if (armor == 3) keys.add("feather_falling");
+            keys.add("binding");
+            if (armor == 0) keys.addAll(List.of("respiration", "aqua_affinity"));
+            if (armor == 2) keys.add("swift_sneak");
+            if (armor == 3) keys.addAll(List.of("feather_falling", "depth_strider", "frost_walker", "soul_speed"));
         } else if (name.endsWith("_sword")) {
-            keys.addAll(List.of("sharpness", "smite", "fire_aspect", "knockback", "looting"));
+            keys.addAll(List.of("sharpness", "smite", "bane_of_arthropods", "fire_aspect", "knockback", "looting"));
         } else if (name.equals("fishing_rod")) {
             keys.addAll(List.of("lure", "luck_of_the_sea"));
         } else if (name.equals("bow")) {
             keys.addAll(List.of("power", "punch", "flame", "infinity"));
-        } else if (name.endsWith("_pickaxe") || name.endsWith("_axe") || name.endsWith("_shovel")) {
+        } else if (name.endsWith("_pickaxe") || name.endsWith("_axe") || name.endsWith("_shovel") || name.endsWith("_hoe")) {
             keys.addAll(List.of("efficiency", "fortune", "silk_touch"));
+            if (name.endsWith("_axe")) keys.addAll(List.of("sharpness", "smite", "bane_of_arthropods"));
+        } else if (name.equals("shears")) {
+            keys.add("efficiency");
         }
-        keys.add("unbreaking");
+        keys.addAll(List.of("unbreaking", "mending", "vanishing"));
         return keys;
     }
 

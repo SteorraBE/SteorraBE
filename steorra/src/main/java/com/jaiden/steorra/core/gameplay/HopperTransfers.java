@@ -20,7 +20,6 @@ public final class HopperTransfers {
     public static final String BLOCK = "minecraft:hopper";
     public static final int SIZE = 5;
     static final List<Stack> EMPTY = Collections.nCopies(SIZE, Stack.EMPTY);
-    private static final List<Stack> EMPTY_CHEST = Collections.nCopies(BuildingStorage.CHEST_SIZE, Stack.EMPTY);
 
     private final World world;
     private final EventBus events;
@@ -106,7 +105,7 @@ public final class HopperTransfers {
         if (state == null) return null;
         String id = state.identifier();
         if (BLOCK.equals(id)) return new Port(pos, state, hoppers.getOrDefault(pos, EMPTY));
-        if (BlockAttachments.CHEST.equals(id)) return new Port(pos, state, chests.getOrDefault(pos, EMPTY_CHEST));
+        if (BlockAttachments.CHEST.equals(id)) return new Port(pos, state, chests.computeIfAbsent(pos, key -> BuildingStorage.initialChest(world, key)));
         if (FurnaceState.isFurnace(id)) return new Port(pos, state, furnaces.getOrDefault(pos, FurnaceState.EMPTY).slots());
         return null;
     }

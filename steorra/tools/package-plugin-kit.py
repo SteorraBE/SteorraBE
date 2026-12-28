@@ -50,11 +50,8 @@ with ZipFile(output, "w", ZIP_DEFLATED) as kit:
         kit.writestr(path + ".sha1", sha1(data).hexdigest())
     kit.writestr(f"{folder}/pom.xml", pom)
     kit.write(root / "LICENSE", f"{folder}/LICENSE")
-    kit.write(root / "docs/phase-8-plugin-api.md", f"{folder}/README.md")
-    kit.write(root / "docs/phase-2-world-api.md", f"{folder}/phase-2-world-api.md")
-    kit.write(root / "docs/phase-3-travel.md", f"{folder}/phase-3-travel.md")
-    example = (root / "docs/phase-2-world-api.md").read_text(encoding="utf-8").split("```java",1)[1].split("```",1)[0]
-    kit.writestr(f"{folder}/examples/Arena.java", example.strip()+"\n")
+    kit.writestr(f"{folder}/README.md", "# Steorra plugin starter\n\nOpen pom.xml in IntelliJ and build with Java 21 and Maven.\n\n[Plugin API documentation](https://api-docs-xi.vercel.app/)\n")
+    kit.write(starter / "examples/Arena.java", f"{folder}/examples/Arena.java")
     for path in sorted((starter / "src").rglob("*")):
         if path.is_file():
             kit.write(path, f"{folder}/{path.relative_to(starter).as_posix()}")

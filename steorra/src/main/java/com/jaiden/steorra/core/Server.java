@@ -421,7 +421,7 @@ public class Server {
                                 int worldSpawnX, int worldSpawnY, int worldSpawnZ) {
         Path worldDirectory = Path.of("worlds", worldName);
         var configured = worldGenerator.equals("overworld")
-                ? new ManagedTerrain(worldGenerator, worldSurfaceY, worldSeed, OverworldGenerator.Version.FRONTIER)
+                ? new ManagedTerrain(worldGenerator, worldSurfaceY, worldSeed, OverworldGenerator.Version.STRUCTURES)
                 : new ManagedTerrain(worldGenerator, worldSurfaceY);
         if (worldPersistent && Files.notExists(worldDirectory) && worldGenerator.equals("overworld")
                 && !canonicalBlockPalette) {
@@ -633,7 +633,22 @@ public class Server {
         }
     }
 
+    static long windowsSleepMillis(long nanos) {
+        long millis = Math.ceilDiv(nanos, 1_000_000L);
+        return millis % 10 == 0 ? millis - 1 : millis;
+    }
+
+    private static void sleepWindowsTick(long remaining) {
+        try {
+            Thread.sleep(windowsSleepMillis(remaining));
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+        }
+    }
+
     private void runTickLoop() {
+        java.util.function.LongConsumer pause = System.getProperty("os.name", "").startsWith("Windows")
+                ? Server::sleepWindowsTick : LockSupport::parkNanos;
         long nextTickTime = System.nanoTime();
 
         while (running.get()) {
@@ -651,7 +666,7 @@ public class Server {
             long sleepNs = nextTickTime - System.nanoTime();
 
             if (sleepNs > 0) {
-                waitForTick(nextTickTime, System::nanoTime, LockSupport::parkNanos);
+                waitForTick(nextTickTime, System::nanoTime, pause);
             } else {
                 double lagRatio = -sleepNs / (double) TICK_INTERVAL_NS;
                 if (lagRatio > MAX_LAG_RATIO) {

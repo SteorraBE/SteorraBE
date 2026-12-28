@@ -23,7 +23,18 @@ public final class EnchantmentRegistry {
         int damage = base;
         int sharpness = level(weapon, "sharpness");
         if (sharpness > 0) damage += 1 + sharpness / 2;
-        if ("minecraft:zombie".equals(target)) damage += level(weapon, "smite") * 2;
+        if (target != null) {
+            int bonus = switch (target) {
+                case "minecraft:zombie", "minecraft:zombie_villager", "minecraft:zombie_villager_v2",
+                        "minecraft:zombie_pigman", "minecraft:husk", "minecraft:drowned", "minecraft:skeleton",
+                        "minecraft:stray", "minecraft:bogged", "minecraft:wither_skeleton", "minecraft:wither",
+                        "minecraft:phantom", "minecraft:skeleton_horse", "minecraft:zombie_horse" -> level(weapon, "smite");
+                case "minecraft:spider", "minecraft:cave_spider", "minecraft:silverfish", "minecraft:endermite",
+                        "minecraft:bee" -> level(weapon, "bane_of_arthropods");
+                default -> 0;
+            };
+            damage += 5 * Math.min(5, bonus) / 2;
+        }
         for (var entry : weapon.metadata().enchantments().entrySet()) {
             Effect effect = effects.get(entry.getKey());
             if (effect != null) damage = Math.max(0, effect.attackDamage(weapon, entry.getValue(), target, damage));
