@@ -58,7 +58,7 @@ jobs:
           python3 .github/release.py --checksums
           (cd steorra/release && sha256sum -c SHA256SUMS)
           cat steorra/release/CHANGELOG.md >> "$GITHUB_STEP_SUMMARY"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: steorra-${{ steps.version.outputs.version }}-build-${{ github.run_number }}
           path: steorra/release/
