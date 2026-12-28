@@ -38,8 +38,8 @@ public final class BuildingStorage {
     private static final int PRE_SIGN_MAGIC = 0x53544939;
     private static final int PRE_ORB_MAGIC = 0x5354493A;
     private static final int PRE_FURNACE_XP_MAGIC = 0x5354493B;
-    private static final int PRE_STACK_MAGIC = 0x5354493C;
-    private static final int MAGIC = 0x5354493D;
+    private static final int MAGIC = 0x5354493C;
+    private static final int EXTENDED_MAGIC = 0x5354493D;
     private static final long DROP_LIFETIME = TimeUnit.MINUTES.toMillis(5);
     private static final int FALL_DELAY = 2;
     private static final int UNLOADED_RETRY_DELAY = 20;
@@ -167,37 +167,6 @@ public final class BuildingStorage {
     public synchronized List<PrimedTnt> primedTnt() { return List.copyOf(primedTnt.values()); }
     public synchronized Map<BlockPosition, SpawnerState> spawners() { return Map.copyOf(spawners); }
 
-    public synchronized SpawnerState spawnerAt(BlockPosition position) {
-        return spawners.get(position);
-    }
-
-    public synchronized boolean setSpawnerStack(BlockPosition position, MobSpecies species, int count, UUID placer) {
-        var state = spawners.get(position);
-        if (state == null || species == MobSpecies.ENDER_DRAGON
-                || !BlockAttachments.state(world, position).identifier().equals(SPAWNER)) return false;
-        spawners.put(position, new SpawnerState(species, state.delayTicks(), count, placer));
-        changed();
-        return true;
-    }
-
-    public synchronized boolean mergeSpawners(BlockPosition source, BlockPosition target, int maximum) {
-        if (source.equals(target) || maximum < 1 || maximum > 100) return false;
-        var from = spawners.get(source);
-        var to = spawners.get(target);
-        if (from == null || to == null || from.species() != to.species() || from.count() + to.count() > maximum)
-            return false;
-        var block = BlockAttachments.state(world, source);
-        if (!block.identifier().equals(SPAWNER) || !BlockAttachments.state(world, target).identifier().equals(SPAWNER))
-            return false;
-        var states = world.blockStates();
-        if (world.compareAndSetBlockStateId(source, states.stateId(block),
-                states.stateId(states.type(AIR).defaultState())).isEmpty()) return false;
-        spawners.put(target, new SpawnerState(to.species(), Math.min(from.delayTicks(), to.delayTicks()),
-                from.count() + to.count(), to.placer()));
-        changed();
-        return true;
-    }
-
     public synchronized boolean configureSpawner(BlockPosition position, MobSpecies species) {
         if (species == MobSpecies.ENDER_DRAGON) return false;
         Objects.requireNonNull(position, "position");
@@ -205,8 +174,7 @@ public final class BuildingStorage {
         if (!BlockAttachments.inside(world, position)
                 || !BlockAttachments.state(world, position).identifier().equals(SPAWNER)) return false;
         var previous = spawners.get(position);
-        spawners.put(position, new SpawnerState(species, previous == null ? 20 : previous.delayTicks(),
-                previous == null ? 1 : previous.count(), previous == null ? null : previous.placer()));
+        spawners.put(position, new SpawnerState(species, previous == null ? 20 : previous.delayTicks()));
         changed();
         return true;
     }
@@ -753,7 +721,7 @@ public final class BuildingStorage {
             }
             if (!spawnerHandler.active(world, pos)) continue;
             if (state.delayTicks() > 1) {
-                spawners.replace(pos, state, new SpawnerState(state.species(), state.delayTicks() - 1, state.count(), state.placer()));
+                spawners.replace(pos, state, new SpawnerState(state.species(), state.delayTicks() - 1));
                 dirty = true;
                 continue;
             }
@@ -768,8 +736,7 @@ public final class BuildingStorage {
                     if (!event.isCancelled()) spawnerHandler.spawn(world, pos, state.species(), x, y, z);
                 }
             }
-            int delay = Math.max(10, (200 + random.nextInt(601)) / state.count());
-            spawners.replace(pos, state, new SpawnerState(state.species(), delay, state.count(), state.placer()));
+            spawners.replace(pos, state, new SpawnerState(state.species(), 200 + random.nextInt(601)));
             dirty = true;
         }
     }
@@ -1030,8 +997,7 @@ public final class BuildingStorage {
     private ByteArrayOutputStream encode(int dayTime) {
         var snapshot = new ByteArrayOutputStream();
         try (var output = new DataOutputStream(snapshot)) {
-            boolean stacked = spawners.values().stream().anyMatch(s -> s.count() > 1 || s.placer() != null);
-            output.writeInt(stacked ? MAGIC : PRE_STACK_MAGIC);
+            output.writeInt(MAGIC);
             output.writeInt(chests.size());
             for (var chest : chests.entrySet()) {
                 output.writeInt(chest.getKey().x());
@@ -1084,15 +1050,6 @@ public final class BuildingStorage {
                 output.writeInt(pos.z());
                 output.writeUTF(entry.getValue().species().identifier());
                 output.writeInt(entry.getValue().delayTicks());
-                if (stacked) {
-                    output.writeByte(entry.getValue().count());
-                    UUID placer = entry.getValue().placer();
-                    output.writeBoolean(placer != null);
-                    if (placer != null) {
-                        output.writeLong(placer.getMostSignificantBits());
-                        output.writeLong(placer.getLeastSignificantBits());
-                    }
-                }
             }
             output.writeInt(hoppers.size());
             for (var entry : hoppers.entrySet()) {
@@ -1151,13 +1108,13 @@ public final class BuildingStorage {
         if (file == null || !Files.isRegularFile(file)) return;
         try (var input = new DataInputStream(new BufferedInputStream(Files.newInputStream(file)))) {
             int magic = input.readInt();
-            if (magic != MAGIC && magic != PRE_STACK_MAGIC && magic != PRE_FURNACE_XP_MAGIC && magic != PRE_ORB_MAGIC && magic != PRE_SIGN_MAGIC && magic != PRE_HOPPER_MAGIC && magic != PRE_METADATA_MAGIC && magic != TNT_MAGIC && magic != FURNACE_MAGIC
+            if (magic != MAGIC && magic != EXTENDED_MAGIC && magic != PRE_FURNACE_XP_MAGIC && magic != PRE_ORB_MAGIC && magic != PRE_SIGN_MAGIC && magic != PRE_HOPPER_MAGIC && magic != PRE_METADATA_MAGIC && magic != TNT_MAGIC && magic != FURNACE_MAGIC
                     && magic != BLOCK_UPDATES_MAGIC && magic != WHEAT_MAGIC
                     && magic != DURABILITY_MAGIC && magic != LEGACY_MAGIC) {
                 throw new IOException("Invalid building storage file");
             }
             boolean hasDamage = magic != LEGACY_MAGIC;
-            boolean hasFurnaceXp = magic == MAGIC || magic == PRE_STACK_MAGIC;
+            boolean hasFurnaceXp = magic == MAGIC || magic == EXTENDED_MAGIC;
             boolean hasOrbs = hasFurnaceXp || magic == PRE_FURNACE_XP_MAGIC;
             boolean hasSigns = hasOrbs || magic == PRE_ORB_MAGIC;
             boolean hasHoppers = hasSigns || magic == PRE_SIGN_MAGIC;
@@ -1237,15 +1194,16 @@ public final class BuildingStorage {
                     var pos = new BlockPosition(input.readInt(), input.readInt(), input.readInt());
                     String name = input.readUTF();
                     int delay = input.readInt();
-                    int size = magic == MAGIC ? input.readUnsignedByte() : 1;
-                    UUID placer = magic == MAGIC && input.readBoolean()
-                            ? new UUID(input.readLong(), input.readLong()) : null;
-                    if (size < 1 || size > 100) throw new IOException("Invalid spawner count");
+                    // Older extended records include a count and optional placer UUID.
+                    if (magic == EXTENDED_MAGIC) {
+                        input.readUnsignedByte();
+                        if (input.readBoolean()) input.skipNBytes(16);
+                    }
                     var species = MobSpecies.byName(name);
                     if (species == null || delay < 1 || delay > 800) throw new IOException("Invalid spawner state");
                     if (BlockAttachments.inside(world, pos)
                             && BlockAttachments.state(world, pos).identifier().equals(SPAWNER))
-                        spawners.put(pos, new SpawnerState(species, delay, size, placer));
+                        spawners.put(pos, new SpawnerState(species, delay));
                 }
             }
             if (hasHoppers) {
@@ -1275,6 +1233,11 @@ public final class BuildingStorage {
                 }
             }
             if (input.read() != -1) throw new IOException("Trailing building storage data");
+            if (magic == EXTENDED_MAGIC) {
+                // Preserve the original before the next save converts it to standard records.
+                var backup = file.resolveSibling(file.getFileName() + ".pre-conversion");
+                if (!Files.exists(backup)) Files.copy(file, backup);
+            }
         } catch (IOException exception) {
             throw new UncheckedIOException("Could not load building storage for " + world.name(), exception);
         }
@@ -1306,14 +1269,7 @@ public final class BuildingStorage {
         }
     }
     public record PrimedTnt(long id, float x, float y, float z, int fuseTicks) {}
-    public record SpawnerState(MobSpecies species, int delayTicks, int count, UUID placer) {
-        public SpawnerState(MobSpecies species, int delayTicks) { this(species, delayTicks, 1, null); }
-
-        public SpawnerState {
-            Objects.requireNonNull(species);
-            if (count < 1 || count > 100) throw new IllegalArgumentException("Invalid spawner count");
-        }
-    }
+    public record SpawnerState(MobSpecies species, int delayTicks) {}
     @FunctionalInterface public interface ExplosionDamageListener {
         void apply(World world, float x, float y, float z, float power);
     }
