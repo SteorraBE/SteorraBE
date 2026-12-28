@@ -33,9 +33,12 @@ jobs:
           distribution: temurin
           java-version: '21'
           cache: maven
-      - name: Build and run unit tests
-        shell: bash
+      - name: Build and run unit tests (Linux)
+        if: runner.os != 'Windows'
         run: sh mvnw -B clean package
+      - name: Build and run unit tests (Windows)
+        if: runner.os == 'Windows'
+        run: .\mvnw.cmd -B clean package
       - name: Start and stop the server
         run: python .github/smoke_test.py
       - name: Upload reports and logs
