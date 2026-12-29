@@ -16,7 +16,7 @@ POM = SERVER / "pom.xml"
 STARTER = ROOT / "plugin-starter/pom.xml"
 CONFIG = ROOT / "version.properties"
 JAVA = SERVER / "src/main/java/com/jaiden/steorra"
-NETWORK = JAVA / "core/network"
+NETWORK = ROOT.parent / "Network"
 NUMBER = r"(?:0|[1-9][0-9]*)"
 BASE = rf"{NUMBER}\.{NUMBER}\.{NUMBER}"
 
@@ -174,9 +174,11 @@ def main():
         return sync(next_target + "-dev.0", api)
     version, previous = plan(target, args.kind, args.number, git("tag", "--list", "v*").splitlines())
     channel = args.kind if args.kind in ("development", "beta") else "stable"
+    if not (NETWORK / ".git").exists() or not (NETWORK / "bedrock/BedrockProtocol.java").is_file():
+        raise ValueError(f"Clone SteorraBE/Network into {NETWORK} before preparing a release")
     values = dict(version=version, previous=previous, channel=channel, build=args.number,
                   commit=git("rev-parse", "--short=12", "HEAD"),
-                  network=git("rev-parse", "--short=12", "HEAD:" + NETWORK.relative_to(ROOT).as_posix()))
+                  network=git("-C", str(NETWORK), "rev-parse", "HEAD"))
     print(json.dumps(values))
     if args.prepare:
         sync(version, api, values)

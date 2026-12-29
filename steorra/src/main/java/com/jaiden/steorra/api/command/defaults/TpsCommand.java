@@ -20,6 +20,13 @@ public class TpsCommand extends CommandNode {
 
         String color = tps >= 19.5 ? "§a" : tps >= 15.0 ? "§e" : "§c";
         context.getSender().sendMessage(String.format(Locale.ROOT,
-                "§7TPS: %s%.2f §7| §7MSPT: §f%.2f ms", color, tps, mspt));
+                "§7TPS: %s%.2f §7| §7MSPT: §f%.2f ms §7| Peak §f%.2f ms", color, tps, mspt, metrics.maxMspt()));
+        var playerId = context.getSender().playerId();
+        if (playerId != null) server.getBedrockPlayers().findSession(playerId).ifPresent(session -> {
+            String network = session.connectionMetrics();
+            if (!network.isEmpty()) context.getSender().sendMessage("§7" + network);
+            context.getSender().sendMessage("§7" + session.clientLatencySummary());
+            context.getSender().sendMessage("§7" + session.gameplaySummary());
+        });
     }
 }

@@ -1,7 +1,6 @@
 package com.jaiden.steorra.api.plugin;
 
 import com.jaiden.steorra.api.world.BlockPosition;
-import com.jaiden.steorra.core.player.BuildingInventory.Stack;
 import java.util.*;
 
 public sealed interface PluginScreen {

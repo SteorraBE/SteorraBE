@@ -111,7 +111,8 @@ public class CommandManager {
         String section = "Command > " + cmd.getName();
         TimingsProfiler.startSection(section);
         try {
-            cmd.execute(new CommandContext(sender, args));
+            cmd.parse(sender, label, args).ifPresentOrElse(cmd::execute,
+                    () -> sender.sendMessage("Usage: " + cmd.getUsage()));
         } catch (Exception e) {
             sender.sendMessage("§cAn error occurred while running that command: " + e.getMessage());
         } finally {
@@ -125,6 +126,13 @@ public class CommandManager {
         while (index < input.length()) {
             if (Character.isWhitespace(input.charAt(index))) {
                 index++;
+                continue;
+            }
+            if (input.charAt(index) == '@' && index + 2 < input.length()
+                    && "aprs".indexOf(input.charAt(index + 1)) >= 0 && input.charAt(index + 2) == '[') {
+                int end = CommandTargets.selectorEnd(input, index + 2);
+                words.add(input.substring(index, end));
+                index = end;
                 continue;
             }
             boolean quoted = input.charAt(index) == '"';

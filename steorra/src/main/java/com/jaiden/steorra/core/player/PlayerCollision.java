@@ -112,6 +112,21 @@ public final class PlayerCollision {
                 x + radius, feetY + height - TOLERANCE, z + radius);
     }
 
+    public static boolean canSlideAroundCorner(World world, double x, double y, double z,
+                                               double toX, double toY, double toZ, float height) {
+        double top = Math.max(y, toY);
+        Box start = body(x, top, z, height);
+        Box end = body(toX, top, toZ, height);
+        if (y < top && intersectsTerrain(world, start.union(body(x, y, z, height)))) return false;
+        if (toY < top && intersectsTerrain(world, end.union(body(toX, toY, toZ, height)))) return false;
+        return clearSlide(world, start, body(toX, top, z, height), end)
+                || clearSlide(world, start, body(x, top, toZ, height), end);
+    }
+
+    private static boolean clearSlide(World world, Box start, Box corner, Box end) {
+        return !intersectsTerrain(world, start.union(corner)) && !intersectsTerrain(world, corner.union(end));
+    }
+
     public static boolean grounded(World world, double x, double feetY, double z) {
         double radius = WIDTH / 2.0 - 0.00001;
         return intersectsTerrain(world, new Box(x - radius, feetY - GROUND_PROBE, z - radius,
@@ -567,6 +582,11 @@ public final class PlayerCollision {
     }
 
     private record Box(double minX, double minY, double minZ, double maxX, double maxY, double maxZ) implements Probe {
+        Box union(Box other) {
+            return new Box(Math.min(minX, other.minX), Math.min(minY, other.minY), Math.min(minZ, other.minZ),
+                    Math.max(maxX, other.maxX), Math.max(maxY, other.maxY), Math.max(maxZ, other.maxZ));
+        }
+
         Box overlap(Box other) {
             return new Box(Math.max(minX, other.minX), Math.max(minY, other.minY), Math.max(minZ, other.minZ),
                     Math.min(maxX, other.maxX), Math.min(maxY, other.maxY), Math.min(maxZ, other.maxZ));

@@ -22,6 +22,8 @@ public final class PlayerCommands {
     private PlayerCommands() {}
 
     public static void register(CommandManager commands) {
+        commands.register(new TeleportCommand());
+        commands.register(new ClearCommand());
         add(commands, "gamemode", "Change a player's game mode",
                 "<survival|creative|adventure|spectator> [player]", PlayerCommands::gameMode, "gm");
         add(commands, "give", "Give a supported item to an online player", "<player> <item> [count] [potion-id]",

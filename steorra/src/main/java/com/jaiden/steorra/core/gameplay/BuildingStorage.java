@@ -163,7 +163,16 @@ public final class BuildingStorage {
         changed();
     }
 
-    public synchronized List<Drop> drops() { return List.copyOf(drops.values()); }
+    private volatile List<Drop> dropSnapshot;
+
+    public List<Drop> drops() {
+        var cached = dropSnapshot;
+        if (cached != null) return cached;
+        synchronized (this) {
+            if (dropSnapshot == null) dropSnapshot = List.copyOf(drops.values());
+            return dropSnapshot;
+        }
+    }
     public synchronized List<PrimedTnt> primedTnt() { return List.copyOf(primedTnt.values()); }
     public synchronized Map<BlockPosition, SpawnerState> spawners() { return Map.copyOf(spawners); }
 
@@ -824,6 +833,10 @@ public final class BuildingStorage {
         };
     }
 
+    public com.jaiden.steorra.api.block.BlockState firePlacement(BlockPosition pos) {
+        return fire.placement(pos);
+    }
+
     private void onBlockChange(BlockChange change) {
         BlockConnections.changed(change);
         BlockAttachments.supportChanged(change);
@@ -853,7 +866,8 @@ public final class BuildingStorage {
                 if (spawners.remove(change.position()) != null) changed();
             }
         }
-        if (newId.equals("minecraft:fire") || newId.equals("minecraft:tnt")) igniteAdjacentTnt(change.position(), newId);
+        if ((newId.equals("minecraft:fire") && !newId.equals(oldId)) || newId.equals("minecraft:tnt"))
+            igniteAdjacentTnt(change.position(), newId);
         if (FurnaceState.isFurnace(oldId) != FurnaceState.isFurnace(newId)) {
             synchronized (this) {
                 var pos = change.position();
@@ -944,6 +958,7 @@ public final class BuildingStorage {
     }
 
     private void changed() {
+        dropSnapshot = null;
         dirty = true;
         listeners.forEach(Runnable::run);
     }

@@ -359,6 +359,20 @@ public final class SteorraPlayer {
         if (!tryMoveToWorld(destination, landing, tick)) moveToWorld(destination);
     }
 
+    public synchronized boolean tryTeleport(com.jaiden.steorra.api.event.PlayerLocation target, boolean checkBlocks) {
+        var destination = target.world();
+        float feet = target.y() - BedrockProtocol.PLAYER_POSITION_OFFSET;
+        if (closed() || !alive() || destination.closed() || !PlayerCollision.insideHorizontalBounds(target.x(), target.z())
+                || !destination.rules().containsPlayer(target.x(), target.z())
+                || feet < destination.settings().minY() || feet >= destination.settings().maxY() + 1
+                || checkBlocks && PlayerCollision.collides(destination, target.x(), feet, target.z(), PlayerCollision.STANDING_HEIGHT))
+            return false;
+        boolean grounded = PlayerCollision.grounded(destination, target.x(), feet, target.z());
+        world = destination;
+        updateInput(target.x(), target.y(), target.z(), target.pitch(), target.yaw(), target.yaw(), grounded, inputTick());
+        return true;
+    }
+
     public synchronized boolean tryMoveToWorld(World destination, BlockPosition landing, long tick) {
         if (closed() || !alive() || !PlayerCollision.safeLanding(destination, landing)) return false;
         world = destination;

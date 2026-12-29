@@ -25,6 +25,17 @@ public abstract class CommandNode implements Command {
                 : List.copyOf(Arrays.asList(aliases.clone()));
     }
 
+    public static CommandNode of(String name, String description, String permission,
+                                 List<CommandOverload> signatures,
+                                 java.util.function.Consumer<CommandContext> action, String... aliases) {
+        var overloads = List.copyOf(signatures);
+        Objects.requireNonNull(action);
+        return new CommandNode(name, description, permission, aliases) {
+            @Override public List<CommandOverload> getOverloads() { return overloads; }
+            @Override public void execute(CommandContext context) { action.accept(context); }
+        };
+    }
+
     @Override
     public String getName() {
         return name;
@@ -42,8 +53,22 @@ public abstract class CommandNode implements Command {
         return aliases;
     }
 
+    public List<CommandOverload> getOverloads() { return List.of(); }
+
     public String getUsage() {
-        return "/" + name;
+        if (getOverloads().isEmpty()) return "/" + name;
+        return getOverloads().stream().map(o -> ("/" + name + " " + o.usage()).stripTrailing())
+                .collect(java.util.stream.Collectors.joining(" | "));
+    }
+
+    public java.util.Optional<CommandContext> parse(CommandSender sender, String label, String... args) {
+        var overloads = getOverloads();
+        if (overloads.isEmpty()) return java.util.Optional.of(new CommandContext(sender, args, label, java.util.Map.of()));
+        for (var signature : overloads) {
+            var parsed = signature.match(args);
+            if (parsed != null) return java.util.Optional.of(new CommandContext(sender, args, label, parsed));
+        }
+        return java.util.Optional.empty();
     }
 
     @Override

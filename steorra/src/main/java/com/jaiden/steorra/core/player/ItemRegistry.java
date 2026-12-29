@@ -419,6 +419,8 @@ public final class ItemRegistry {
         String frame = "minecraft:end_portal_frame";
         result.add(new Material(frame, VANILLA_IDS.get(frame)));
         SOLID_BLOCKS.add("end_portal_frame");
+        for (String egg : List.of("minecraft:cow_spawn_egg", "minecraft:chicken_spawn_egg", "minecraft:zombie_spawn_egg"))
+            result.add(new Material(egg, VANILLA_IDS.get(egg), 64));
         return List.copyOf(result);
     }
 

@@ -1,3 +1,0 @@
-[submodule "network"]
-	path = steorra/src/main/java/com/jaiden/steorra/core/network
-	url = https://github.com/SteorraBE/Network.git

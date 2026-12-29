@@ -23,10 +23,19 @@ jobs:
         os: [ubuntu-latest, windows-latest]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: SteorraBE
     steps:
       - uses: actions/checkout@v7
         with:
-          submodules: recursive
+          path: SteorraBE
+          persist-credentials: false
+      - uses: actions/checkout@v7
+        with:
+          repository: SteorraBE/Network
+          path: Network
+          ref: main
           persist-credentials: false
       - uses: actions/setup-java@v6
         with:
@@ -47,6 +56,6 @@ jobs:
         with:
           name: test-reports-${{ matrix.os }}
           path: |
-            steorra/target/surefire-reports/
-            steorra/target/smoke/logs/
+            SteorraBE/steorra/target/surefire-reports/
+            SteorraBE/steorra/target/smoke/logs/
           if-no-files-found: ignore
