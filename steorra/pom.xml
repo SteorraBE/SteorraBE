@@ -8,7 +8,7 @@
 
     <groupId>com.jaiden.steorra</groupId>
     <artifactId>steorra</artifactId>
-    <version>1.2.2-dev.0</version>
+    <version>1.2.2</version>
     <packaging>jar</packaging>
 
     <name>Steorra Bedrock Server</name>
@@ -17,10 +17,10 @@
     <properties>
         <steorra.sourceVersion>${project.version}</steorra.sourceVersion>
         <steorra.directory>${project.basedir}</steorra.directory>
-        <steorra.build>local</steorra.build>
-        <steorra.commit>local</steorra.commit>
-        <steorra.network>local</steorra.network>
-        <steorra.channel>development</steorra.channel>
+        <steorra.build>46</steorra.build>
+        <steorra.commit>afac018e5004</steorra.commit>
+        <steorra.network>d09485959d56c16a7f2ae48dd17a69aef7ce5aa2</steorra.network>
+        <steorra.channel>stable</steorra.channel>
         <maven.compiler.source>21</maven.compiler.source>
         <maven.compiler.target>21</maven.compiler.target>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
