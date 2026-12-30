@@ -97,7 +97,7 @@ public final class PlayerManager implements AutoCloseable {
     }
 
     public boolean resolveOfflineDeath(SteorraPlayer player, World world, float x, float feetY, float z) {
-        if (storage == null || !player.closed() || player.world() != world || world.closed()
+        if (dataStore == null || storage == null || !player.closed() || player.world() != world || world.closed()
                 || !Float.isFinite(x) || !Float.isFinite(feetY) || !Float.isFinite(z)
                 || !world.rules().containsPlayer(x, z) || feetY < world.settings().minY() || feetY > world.settings().maxY() + 1)
             return false;
@@ -201,12 +201,7 @@ public final class PlayerManager implements AutoCloseable {
 
     public boolean commitInventory(SteorraPlayer player, PlayerInventory expected, BuildingInventory next, UUID receipt) {
         Objects.requireNonNull(receipt);
-        synchronized (player) {
-            if (dataStore == null || player.closed() || byUniqueId.get(player.uniqueId()) != player
-                    || player.inventory() != expected || receipt.equals(player.inventoryReceipt())) return false;
-            player.commitInventoryReceipt(dataStore, expected.withContents(next), receipt);
-            return true;
-        }
+        return dataStore != null && player.commitInventoryReceipt(this, dataStore, expected, next, receipt);
     }
 
     public void savePlayer(SteorraPlayer player) {

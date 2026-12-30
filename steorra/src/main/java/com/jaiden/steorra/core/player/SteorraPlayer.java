@@ -49,12 +49,16 @@ public final class SteorraPlayer {
 
     public synchronized UUID inventoryReceipt() { return inventoryReceipt; }
 
-    synchronized void commitInventoryReceipt(PlayerDataStore store, PlayerInventory next, UUID receipt) {
-        ensureOpen();
+    synchronized boolean commitInventoryReceipt(PlayerManager manager, PlayerDataStore store,
+                                                PlayerInventory expected, BuildingInventory contents, UUID receipt) {
+        if (closed() || manager.find(uniqueId).orElse(null) != this
+                || inventory != expected || receipt.equals(inventoryReceipt)) return false;
+        var next = expected.withContents(contents);
         var data = snapshotData(next, receipt);
         store.commit(data);
         inventory = next;
         inventoryReceipt = receipt;
+        return true;
     }
     private java.util.List<BuildingInventory.Stack> enderChest = PlayerData.EMPTY_ENDER_CHEST;
     private PlayerExperience experience = PlayerExperience.EMPTY;

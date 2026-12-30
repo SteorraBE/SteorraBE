@@ -11,4 +11,8 @@ public record PlayerLocation(World world, float x, float y, float z, float yaw, 
                 || !Float.isFinite(yaw) || !Float.isFinite(pitch))
             throw new IllegalArgumentException("Player location must be finite");
     }
+
+    public boolean isInWorld(World candidate) {
+        return world == candidate;
+    }
 }
