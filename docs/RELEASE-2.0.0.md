@@ -20,6 +20,53 @@ Keep each box open until the release candidate has evidence. Record the commit, 
 - [ ] **A4 · Verify build and dependency boundaries.** Build both profiles from clean checkouts using the pinned Network revision. Review dependency updates compatible with Java 21. Verify the default JAR excludes Cloudburst and WebRTC, and document the optional provider's dependencies. Check that the API and starter compile without server internals.
 - [ ] **A5 · Protect access and administration.** Test whitelisted and rejected joins, authenticated operator grant and revocation, command aliases, reconnects and restarts. Confirm restricted actions stay restricted and shared diagnostics exclude identity keys and login tokens.
 
+### Phase 1 results
+
+**Development status** · A2–A5 passed locally. A1 passed on Windows. Hosted Linux verification is pending. The checkboxes above track final release sign-off. The builds used two clean checkouts of the same source tree as `dd0705e`. The benchmark rerun used `00519ab`, which changes only the test timing. Repeat the checks on the final release candidate.
+
+| A1 · Bedrock 1.26.70, protocol 2259 | Default RakNet | RakNet with NetherNet enabled |
+| --- | --- | --- |
+| Windows 11 x64 build 26300, Temurin 21.0.13.1 | Passed | Passed |
+| Linux x64, Temurin 21 | Pending | Pending |
+
+Both Windows profiles passed startup, command handling, persistent Overworld reload and shutdown. The protocol tests verify client-too-old for 2258 and server-too-old for 2260 at both negotiation and login. The close reason includes the rejected protocol. Session tests use in-memory clients. Live device coverage belongs to C1.
+
+**A2 · Upgrade and rollback.** The [upgrade check](../tools/check-upgrade.py) passed for a 1.3.0-dev.3 flat backup (profile 1) and a 2.0.0-dev.10 seed 45 backup (profile 15). For each copy, the old JAR created a test player, operator entry, inventory, Ender chest, build and filled chest. Player-manager joins verified these, position and world UUID on the new default build, two restarts and a clean restore with the original JAR. Separately, each original player file remained byte-identical across three load/save cycles on a private copy. The separate [travel test](../tools/check-travel.py) passed write, restart and restore from a server-created backup. Both source backups had empty plugin directories. Rebuild 1.x extensions against [API 2.0](../EXTENSIONS.md) before use.
+
+Run `python tools/check-upgrade.py BACKUP WORLD_NAME CANDIDATE_JAR` with trusted JARs. The backup must contain the original `Steorra.jar`. This rehearsal copies the selected world and isolates player data, keys and plugins.
+
+**Rollback procedure**
+
+1. Stop the server cleanly. Copy the entire installation offline, including the original JAR, configuration, keys, player data, worlds and plugins. Verify the backup and test a separate copy before upgrading.
+2. On failure, stop the candidate and retain its directory for investigation. Restore the complete original to a fresh directory. Mixing player and world snapshots from different times risks lost or duplicated items.
+3. Start the original build with the whitelist enabled. Join, verify access, inventory, position, containers and world IDs, then reopen. Recover any later progress separately.
+
+**A3 · Performance.** [Raw measurements](phase-1-baseline.csv) cover three fresh JVMs per profile on the same Ryzen 5 5500F host, G1, 256 MiB initial heap and 1 GiB maximum. The server cap was four chunks, simulated radius two, seed 45, profile 16. After each Maven test build run `python tools/phase1-baseline.py default` or `python tools/phase1-baseline.py nethernet` in the matching checkout.
+
+The terrain workload requests a 12×12 route twice, one row per tick. Throughput counts active chunk generation or in-memory lookup time, excluding scheduler waits. Tick statistics include the whole tick. Each session tier adds clients sequentially, then runs five concurrent movement and chat rounds. Spawn p95 covers new joins through the first successful action. Heap is sampled after a GC request. These short synthetic runs measure server work and exclude real transport latency. They do not establish production player capacity.
+
+Medians across three runs per profile. Percentiles are calculated per run.
+
+| Profile | Cold chunks/s | Cached lookups/s | Cold tick p95 | 100 clients, action p95 | 100 clients, heap | Unexpected disconnects |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| default | 258 | 112,088 | 86.86 ms | 14.28 ms | 50 MiB | 0 |
+| nethernet | 246 | 121,570 | 106.68 ms | 14.83 ms | 57 MiB | 0 |
+
+Cold generation exceeded the 50 ms tick budget. Profile the first rows and limit synchronous chunk work before the sustained C2 test.
+
+**A4 · Packaging.** Each build passed 184 tests and skipped one optional load test in Maven. The separate benchmark invoked its workload. [Pinned Network](../.github/network.sha) at `e9eca11a5a157439e7a35e4dfaf122e7a7ce8bc1` passed 44 tests, and the optional provider passed four with the soak flag. Both use `2.0.0-SNAPSHOT` and Netty `4.2.22.Final`. [Archive checks](../.github/check_network.py) verified Cloudburst `2.0.0.CR6-20261216.102519-32` and libdatachannel `0.24.6.0-20261211.180842-17` were isolated to the optional profile. The API depended only on `java.base`, and the starter compiled against the API alone.
+
+Both clean builds used the local version label `2.0.0-dev.1`. These SHA-256 values identify the tested JARs.
+
+| Profile | SHA-256 |
+| --- | --- |
+| Default | `57567837CCC6B81BDB15F39FFA543DADC2BEDEA93BB1AE1C96726FC5A919B4FD` |
+| NetherNet | `9E00514B583A92C4BDA78FDA0A5BF9C8AACCFAF08BFD25F21FBBB55593AF3E2A` |
+
+Maven Versions 2.26.0 reported no newer non-snapshot direct dependencies or explicitly pinned plugins for the server POM. The project does not declare a minimum Maven version. Use the 3.9.11 wrapper, which satisfies the reported plugin minimum of 3.9.0. The review covered available versions only.
+
+**A5 · Access and diagnostics.** Tests covered allowed and denied logins, a queued ban, grants and revocations through commands, operator store reload, reconnect, account identity and command aliases. The [timings upload check](../steorra/src/main/java/com/jaiden/steorra/core/PasteUploader.java) rejects recognizable key, certificate, JWT and bearer-token markers before sending. Tests use synthetic strings with no upload. Review local diagnostics before sharing since pattern matching cannot recognize every secret.
+
 ## B · Finish the player experience for beta
 
 - [ ] **B1 · Validate Overworld shaping.** Keep seed 45 as a regression world alongside 0, 42 and a negative seed. Inspect coastlines, river continuity, cliffs, forests, spawn safety and chunk edges in both generation orders. Reopen profiles 13–16 and verify saved terrain versions and new border chunks. Give incompatible generator changes a new profile.
