@@ -4,6 +4,8 @@
 
 Steorra is a Java 21 Bedrock server with a standalone [extension API](EXTENSIONS.md). The [Network repository](https://github.com/SteorraBE/Network) provides NetherNet, RakNet, Bedrock sessions and packet handling.
 
+[2.0.0 release goals and acceptance criteria](docs/RELEASE-2.0.0.md)
+
 ## First launch
 
 New servers start in survival mode with PvP disabled and the whitelist enabled. Add yourself from the console using `whitelist add xuid:123456789` with your account number or `whitelist add "Your Name"`. The startup banner shows the effective access settings. Existing servers keep their configuration. Check `network.whitelist-enabled`, `world.game-mode` and `world.pvp` in `steorra.yml` and the saved whitelist settings before opening the server to other players.
