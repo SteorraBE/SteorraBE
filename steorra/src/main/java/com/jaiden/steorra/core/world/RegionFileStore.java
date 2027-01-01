@@ -120,6 +120,7 @@ final class RegionFileStore {
                     int length = record.getInt();
                     if (slot < 0 || slot >= SLOTS || length <= 0 || length > ChunkCodec.MAX_FILE_BYTES
                             || record.getInt() != recordChecksum(slot, length)) {
+                        if (zeroTail(channel, index.end, size)) break;
                         throw new ChunkStorageException("Invalid record header in " + file.getFileName());
                     }
                     long dataOffset = index.end + RECORD_BYTES;
@@ -130,6 +131,16 @@ final class RegionFileStore {
         }
         putIndex(region, index);
         return index;
+    }
+
+    private static boolean zeroTail(FileChannel channel, long offset, long size) throws IOException {
+        while (offset < size) {
+            int length = (int) Math.min(8192, size - offset);
+            ByteBuffer bytes = readAt(channel, offset, length);
+            while (bytes.hasRemaining()) if (bytes.get() != 0) return false;
+            offset += length;
+        }
+        return true;
     }
 
     private void compact(Region region, Index original) throws IOException {

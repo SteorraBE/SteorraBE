@@ -1,5 +1,6 @@
 package com.jaiden.steorra.api.plugin;
 
+import com.jaiden.steorra.core.CallbackFailure;
 import com.jaiden.steorra.api.command.CommandManager;
 import com.jaiden.steorra.api.event.EventBus;
 import com.jaiden.steorra.api.scheduler.Scheduler;
@@ -97,9 +98,8 @@ public class PluginManager {
                     } else {
                         System.out.println("[WARN] JAR " + jar.getName() + " does not contain a valid plugin.");
                     }
-                } catch (Exception | LinkageError e) {
-                    System.out.println("[ERROR] Failed to load plugin " + jar.getName() + ": " + e.getMessage());
-                    e.printStackTrace();
+                } catch (Throwable e) {
+                    CallbackFailure.report("[PluginManager] Loading " + jar.getName(), e);
                     if (plugin != null) closeLoader(plugin);
                 } finally {
                     TimingsProfiler.endSection(section);
@@ -165,13 +165,12 @@ public class PluginManager {
                     events.call(new PluginLifecycleEvent(pluginName, Stage.ENABLED));
                     diagnostics.accept("[INFO] Loaded plugin: " + pluginName +
                             " v" + plugin.getMeta().getVersion());
-                } catch (Exception | LinkageError e) {
-                    System.out.println("[ERROR] Error enabling plugin " + pluginName + ": " + e.getMessage());
-                    e.printStackTrace();
+                } catch (Throwable e) {
+                    CallbackFailure.report("[PluginManager] Enabling " + pluginName, e);
                     events.call(new PluginLifecycleEvent(pluginName, Stage.FAILED));
                     if (enabling) {
                         try { plugin.getInstance().onDisable(); }
-                        catch (Exception | LinkageError failure) { e.addSuppressed(failure); }
+                        catch (Throwable failure) { CallbackFailure.report("[PluginManager] Rolling back " + pluginName, failure); }
                     }
                     loadedPlugins.remove(pluginName);
                     enabledOrder.remove(plugin);
@@ -309,8 +308,8 @@ public class PluginManager {
             TimingsProfiler.startSection(section);
             try {
                 plugin.getInstance().onTick();
-            } catch (Exception | LinkageError exception) {
-                System.out.println("[PluginManager] ERROR in " + section + " onTick: " + exception.getMessage());
+            } catch (Throwable exception) {
+                CallbackFailure.report("[PluginManager] " + section + " onTick", exception);
             } finally {
                 TimingsProfiler.endSection(section);
             }
@@ -330,8 +329,8 @@ public class PluginManager {
                     try {
                         events.call(new PluginLifecycleEvent(section, Stage.DISABLING));
                         plugin.getInstance().onDisable();
-                    } catch (Exception | LinkageError e) {
-                        System.out.println("Error disabling plugin " + plugin.getMeta().getName() + ": " + e.getMessage());
+                    } catch (Throwable e) {
+                        CallbackFailure.report("[PluginManager] Disabling " + section, e);
                     } finally {
                         loadedPlugins.remove(section);
                         enabledOrder.remove(plugin);
@@ -358,8 +357,7 @@ public class PluginManager {
         try {
             plugin.getClassLoader().close();
         } catch (IOException exception) {
-            System.out.println("[WARN] Failed to close plugin loader for "
-                    + plugin.getMeta().getName() + ": " + exception.getMessage());
+            CallbackFailure.report("[PluginManager] Closing " + plugin.getMeta().getName(), exception);
         }
     }
 

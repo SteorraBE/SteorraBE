@@ -31,11 +31,19 @@ jobs:
         with:
           path: SteorraBE
           persist-credentials: false
+      - name: Read pinned Network revision
+        id: network_pin
+        shell: bash
+        working-directory: SteorraBE
+        run: |
+          revision=$(tr -d '\r\n' < .github/network.sha)
+          [[ "$revision" =~ ^[0-9a-f]{40}$ ]] || exit 1
+          echo "sha=$revision" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@v7
         with:
           repository: SteorraBE/Network
           path: Network
-          ref: main
+          ref: ${{ steps.network_pin.outputs.sha }}
           persist-credentials: false
       - uses: actions/setup-java@v6
         with:
@@ -48,6 +56,20 @@ jobs:
       - name: Build and run unit tests (Windows)
         if: runner.os == 'Windows'
         run: .\mvnw.cmd -B clean package
+      - name: Analyze server and Network
+        if: runner.os == 'Linux'
+        run: |
+          sh mvnw -B -ntp -f steorra/pom.xml generate-sources checkstyle:checkstyle spotbugs:spotbugs
+          python3 .github/quality.py
+      - name: Upload Checkstyle and SpotBugs reports
+        if: always() && runner.os == 'Linux'
+        uses: actions/upload-artifact@v7
+        with:
+          name: quality-test-${{ github.run_attempt }}
+          path: |
+            SteorraBE/steorra/target/checkstyle-result.xml
+            SteorraBE/steorra/target/spotbugsXml.xml
+          if-no-files-found: warn
       - name: Start and stop the server
         run: python .github/smoke_test.py
       - name: Upload reports and logs

@@ -1,5 +1,6 @@
 package com.jaiden.steorra.api.scheduler;
 
+import com.jaiden.steorra.core.CallbackFailure;
 import com.jaiden.steorra.core.TimingsProfiler;
 
 import java.util.List;
@@ -26,9 +27,18 @@ public class Scheduler {
 
     private record Delayed(long tick, FutureTask<Void> task) {}
 
+    private static FutureTask<Void> tracked(Runnable task) {
+        return new FutureTask<>(task, null) {
+            @Override protected void done() {
+                if (state() == Future.State.FAILED)
+                    CallbackFailure.report("[Scheduler] " + task.getClass().getName(), exceptionNow());
+            }
+        };
+    }
+
     public Future<?> submitDelayedTask(Runnable task, long ticks) {
         if (ticks < 1) throw new IllegalArgumentException("Expected positive tick delay");
-        var future = new FutureTask<Void>(task, null);
+        var future = tracked(task);
         synchronized (delayed) {
             delayed.add(new Delayed(Math.addExact(currentTick, ticks), future));
             pendingTasks.add(future);
@@ -68,7 +78,7 @@ public class Scheduler {
 
     public Future<?> submitSyncTask(Runnable task) {
         Objects.requireNonNull(task, "task");
-        FutureTask<Void> future = new FutureTask<>(task, null);
+        FutureTask<Void> future = tracked(task);
         runSyncTask(new SyncTask() {
             @Override public void run() { future.run(); }
         });
@@ -87,8 +97,8 @@ public class Scheduler {
             TimingsProfiler.startSection(section);
             try {
                 task.run();
-            } catch (Exception e) {
-                System.out.println("[Scheduler] ERROR in async task: " + e.getMessage());
+            } catch (Throwable e) {
+                CallbackFailure.report("[Scheduler] Failed async task " + section, e);
             } finally {
                 TimingsProfiler.endSection(section);
             }
@@ -108,8 +118,8 @@ public class Scheduler {
                 TimingsProfiler.startSection(section);
                 try {
                     task.run();
-                } catch (Exception e) {
-                    System.out.println("[Scheduler] ERROR in sync task: " + e.getMessage());
+                } catch (Throwable e) {
+                    CallbackFailure.report("[Scheduler] Failed sync task " + section, e);
                 } finally {
                     TimingsProfiler.endSection(section);
                 }
@@ -145,8 +155,8 @@ public class Scheduler {
             TimingsProfiler.startSection(section);
             try {
                 task.run();
-            } catch (Exception e) {
-                System.out.println("[Scheduler] ERROR in repeating task: " + e.getMessage());
+            } catch (Throwable e) {
+                CallbackFailure.report("[Scheduler] Failed repeating task " + section, e);
             } finally {
                 TimingsProfiler.endSection(section);
             }

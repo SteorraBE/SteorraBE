@@ -44,10 +44,11 @@ public class SteorraLauncher {
             if (!match.find()) throw new IOException("Cannot determine the Maven server version.");
             String version = match.group(1);
             Path marker = Path.of("target", "steorra-version.txt");
-            if (version.endsWith("-dev.0") && Files.isRegularFile(marker)) {
+            if (version.matches(".+-dev[.][0-9]+") && Files.isRegularFile(marker)) {
                 String built = Files.readString(marker).strip();
-                String prefix = version.substring(0, version.length() - 1);
-                if (!built.matches(Pattern.quote(prefix) + "[1-9][0-9]*"))
+                String prefix = version.substring(0, version.lastIndexOf('.') + 1);
+                if (!built.matches(Pattern.quote(prefix) + "[1-9][0-9]*")
+                        || Long.parseLong(built.substring(prefix.length())) < Long.parseLong(version.substring(prefix.length())))
                     throw new IOException("Build does not match " + version + ". Run Maven package again.");
                 version = built;
             }

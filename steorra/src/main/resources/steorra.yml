@@ -4,7 +4,7 @@ view-distance: 4
 raknet-port: 19132
 network:
   max-players: 100
-  whitelist-enabled: false
+  whitelist-enabled: true
   whitelist: []
   login-queue-size: 32
   queue-timeout-seconds: 15
@@ -45,8 +45,8 @@ world:
   fire-tick: true
   fall-damage: true
   natural-regeneration: true
-  game-mode: creative
-  pvp: true
+  game-mode: survival
+  pvp: false
   keep-inventory: true
   passive-mob-spawning: true
   hostile-mob-spawning: true

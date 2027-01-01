@@ -33,6 +33,45 @@ public final class AccessRules {
         next.putAll(entries);
         if (value == null) next.remove(key);
         else next.setProperty(key, value);
+        persist(next);
+    }
+
+    public synchronized void ban(String target, String xuid, String reason) {
+        String key = subject(target);
+        Properties next = new Properties();
+        next.putAll(entries);
+        next.setProperty("ban." + key, reason);
+        if (!key.startsWith("xuid:") && xuid.matches("[0-9]{1,20}")) {
+            String account = "xuid:" + xuid;
+            if (!next.containsKey("ban." + account)) {
+                next.setProperty("ban." + account, reason);
+                next.setProperty("linked-ban." + account, key);
+                next.setProperty("linked-ban." + key, account);
+            }
+        } else if (key.startsWith("xuid:")) {
+            unlink(next, key, false);
+        }
+        persist(next);
+    }
+
+    public synchronized void unban(String target) {
+        String key = subject(target);
+        Properties next = new Properties();
+        next.putAll(entries);
+        next.remove("ban." + key);
+        unlink(next, key, true);
+        persist(next);
+    }
+
+    private static void unlink(Properties next, String key, boolean removeBan) {
+        String other = (String) next.remove("linked-ban." + key);
+        if (other != null && key.equals(next.getProperty("linked-ban." + other))) {
+            next.remove("linked-ban." + other);
+            if (removeBan) next.remove("ban." + other);
+        }
+    }
+
+    private void persist(Properties next) {
         Path temp = file.resolveSibling(file.getFileName() + ".tmp");
         try {
             try (var out = Files.newOutputStream(temp)) { next.store(out, "Steorra access rules"); }

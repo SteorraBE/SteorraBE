@@ -44,7 +44,7 @@ public final class AdminCommands {
         add("unban", "Remove a ban", "<name|xuid:number>", args -> {
             if (args.length != 1) return null;
             String key = AccessRules.subject(args[0]);
-            rules.set("ban." + key, null);
+            rules.unban(key);
             return "Unbanned " + key;
         });
         add("adminstatus", "Show administration settings", "", args -> server.adminSettings()
@@ -73,8 +73,9 @@ public final class AdminCommands {
                 : "Removed by an administrator";
         if (reason.length() > 200 || reason.chars().anyMatch(Character::isISOControl))
             return "Use a reason up to 200 characters on one line";
-        if (ban) rules.set("ban." + name, reason);
-        var session = online(name).flatMap(p -> server.getBedrockPlayers().findSession(p.uniqueId()));
+        var player = online(name);
+        if (ban) rules.ban(name, player.map(SteorraPlayer::xuid).orElse(""), reason);
+        var session = player.flatMap(p -> server.getBedrockPlayers().findSession(p.uniqueId()));
         if (!ban && session.isEmpty()) return "Player is offline";
         session.ifPresent(s -> s.kick(ban ? "Banned: " + reason : reason));
         return (ban ? "Banned " : "Kicked ") + name;

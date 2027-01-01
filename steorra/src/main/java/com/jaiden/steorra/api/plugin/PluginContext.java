@@ -1,5 +1,6 @@
 package com.jaiden.steorra.api.plugin;
 
+import com.jaiden.steorra.core.CallbackFailure;
 import com.jaiden.steorra.api.command.CommandManager;
 import com.jaiden.steorra.api.command.CommandNode;
 import com.jaiden.steorra.api.event.BlockPlaceCompleteEvent;
@@ -86,7 +87,10 @@ public final class PluginContext implements AutoCloseable {
         var result = new CompletableFuture<T>();
         var worker = scheduler.submitAsyncTask(() -> {
             try { result.complete(task.call()); }
-            catch (Exception failure) { result.completeExceptionally(failure); }
+            catch (Throwable failure) {
+                result.completeExceptionally(failure);
+                CallbackFailure.report("[PluginContext] Async provider failed", failure);
+            }
         });
         result.whenComplete((value, failure) -> {
             if (result.isCancelled()) worker.cancel(true);
@@ -256,19 +260,19 @@ public final class PluginContext implements AutoCloseable {
         for (int i = registrations.size() - 1; i >= 0; i--) {
             try {
                 registrations.get(i).close();
-            } catch (RuntimeException | LinkageError exception) {
-                System.out.println("[PluginContext] Cleanup failed: " + exception.getMessage());
+            } catch (Throwable exception) {
+                CallbackFailure.report("[PluginContext] Cleanup failed", exception);
             }
         }
         for (var entity : entities) {
             try { entity.close(); }
-            catch (RuntimeException e) { System.err.println("[PluginContext] Entity removal failed " + e); }
+            catch (Throwable e) { CallbackFailure.report("[PluginContext] Entity removal failed", e); }
         }
         entities.clear();
         tasks.clear();
         registrations.clear();
         dependencies = Map.of();
         try { data.close(); }
-        catch (java.io.UncheckedIOException e) { System.err.println("[PluginContext] Metadata save failed " + e); }
+        catch (java.io.UncheckedIOException e) { CallbackFailure.report("[PluginContext] Metadata save failed", e); }
     }
 }

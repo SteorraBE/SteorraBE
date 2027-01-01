@@ -39,8 +39,9 @@ def run(command, work, start_timeout=90, stop_timeout=60):
     threading.Thread(target=read, daemon=True).start()
     try:
         wait_for(lines, READY, start_timeout)
-        server.stdin.write("stop\n")
+        server.stdin.write("network\nstop\n")
         server.stdin.flush()
+        wait_for(lines, " | Slots ", stop_timeout)
         wait_for(lines, STOPPED, stop_timeout)
         code = server.wait(timeout=stop_timeout)
         if code:

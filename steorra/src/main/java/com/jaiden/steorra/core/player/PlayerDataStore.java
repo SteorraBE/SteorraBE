@@ -20,7 +20,6 @@ import java.util.concurrent.ConcurrentMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicReference;
 import java.util.zip.CRC32;
 
 public final class PlayerDataStore implements AutoCloseable {
@@ -32,7 +31,7 @@ public final class PlayerDataStore implements AutoCloseable {
     private final ExecutorService writer;
     private final Object submissionLock = new Object();
     private final ConcurrentMap<UUID, CompletableFuture<Void>> pendingWrites = new ConcurrentHashMap<>();
-    private final AtomicReference<Throwable> writeFailure = new AtomicReference<>();
+    private final ConcurrentMap<UUID, byte[]> failedWrites = new ConcurrentHashMap<>();
     private volatile boolean closed;
 
     public PlayerDataStore(Path directory) {
@@ -53,7 +52,14 @@ public final class PlayerDataStore implements AutoCloseable {
         ensureOpen();
         Objects.requireNonNull(uniqueId, "uniqueId");
         awaitPending(uniqueId);
-        checkWriteFailure();
+        if (failedWrites.containsKey(uniqueId)) {
+            CompletableFuture<Void> retry;
+            synchronized (submissionLock) {
+                ensureOpen();
+                retry = CompletableFuture.runAsync(() -> retryFailed(uniqueId), writer);
+            }
+            await(retry);
+        }
         Path path = dataPath(uniqueId);
         if (!Files.isRegularFile(path)) return Optional.empty();
         try {
@@ -76,12 +82,20 @@ public final class PlayerDataStore implements AutoCloseable {
         CompletableFuture<Void> future;
         synchronized (submissionLock) {
             ensureOpen();
-            future = CompletableFuture.runAsync(() -> write(data.uniqueId(), encoded), writer);
+            future = CompletableFuture.runAsync(() -> {
+                try {
+                    write(data.uniqueId(), encoded);
+                    failedWrites.remove(data.uniqueId());
+                } catch (RuntimeException failure) {
+                    failedWrites.put(data.uniqueId(), encoded);
+                    throw failure;
+                }
+            }, writer);
             pendingWrites.put(data.uniqueId(), future);
         }
         future.whenComplete((ignored, failure) -> {
             pendingWrites.remove(data.uniqueId(), future);
-            if (failure != null) writeFailure.compareAndSet(null, unwrap(failure));
+            if (failure != null) unwrap(failure).printStackTrace(System.err);
         });
     }
 
@@ -89,10 +103,9 @@ public final class PlayerDataStore implements AutoCloseable {
         ensureOpen();
         CompletableFuture<Void> barrier;
         synchronized (submissionLock) {
-            barrier = CompletableFuture.runAsync(() -> {}, writer);
+            barrier = CompletableFuture.runAsync(this::retryAll, writer);
         }
         await(barrier);
-        checkWriteFailure();
     }
 
     @Override
@@ -119,7 +132,6 @@ public final class PlayerDataStore implements AutoCloseable {
             throw new IllegalStateException("Interrupted while stopping player data writer", exception);
         }
         if (flushFailure != null) throw flushFailure;
-        checkWriteFailure();
     }
 
     Path dataPath(UUID uniqueId) {
@@ -197,8 +209,10 @@ public final class PlayerDataStore implements AutoCloseable {
         CompletableFuture<Void> result;
         synchronized (submissionLock) {
             ensureOpen();
-            checkWriteFailure();
-            result = CompletableFuture.runAsync(() -> write(data.uniqueId(), encoded, true), writer);
+            result = CompletableFuture.runAsync(() -> {
+                write(data.uniqueId(), encoded, true);
+                failedWrites.remove(data.uniqueId());
+            }, writer);
             pendingWrites.put(data.uniqueId(), result);
         }
         try { await(result); }
@@ -410,11 +424,24 @@ public final class PlayerDataStore implements AutoCloseable {
         }
     }
 
-    private void checkWriteFailure() {
-        Throwable failure = writeFailure.get();
-        if (failure == null) return;
-        if (failure instanceof RuntimeException runtimeException) throw runtimeException;
-        throw new IllegalStateException("Asynchronous player data write failed", failure);
+    private void retryFailed(UUID id) {
+        byte[] encoded = failedWrites.get(id);
+        if (encoded == null) return;
+        write(id, encoded);
+        failedWrites.remove(id, encoded);
+    }
+
+    private void retryAll() {
+        RuntimeException failure = null;
+        for (UUID id : failedWrites.keySet()) {
+            try {
+                retryFailed(id);
+            } catch (RuntimeException exception) {
+                if (failure == null) failure = exception;
+                else failure.addSuppressed(exception);
+            }
+        }
+        if (failure != null) throw failure;
     }
 
     private void ensureOpen() {

@@ -50,8 +50,13 @@ class ReleaseTest(unittest.TestCase):
                 release.sync("1.2.2", "1.2")
                 release.main()
                 self.assertEqual(release.config(), ("1.2.3", "1.2"))
-                self.assertEqual(release.project_version(), "1.2.3-dev.0")
-                self.assertIn("<version>1.2.3-dev.0</version>", paths["STARTER"].read_text())
+                self.assertEqual(release.project_version(), "1.2.3-dev.1")
+                self.assertIn("<steorra.version>1.2.3-dev.1</steorra.version>", paths["STARTER"].read_text())
+                self.assertIn("<steorra.version>1.2.2</steorra.version>", paths["STARTER"].read_text())
+                release.sync("1.2.3-dev.12", "1.2")
+                with patch("sys.argv", ["release.py", "--sync"]):
+                    release.main()
+                self.assertEqual(release.project_version(), "1.2.3-dev.12")
 
 
 if __name__ == "__main__":

@@ -8,7 +8,7 @@
 
     <groupId>com.jaiden.steorra</groupId>
     <artifactId>steorra</artifactId>
-    <version>1.2.3-dev.0</version>
+    <version>1.3.0-dev.3</version>
     <packaging>jar</packaging>
 
     <name>Steorra Bedrock Server</name>

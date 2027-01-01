@@ -4,14 +4,21 @@
 
 Steorra is a Java 21 Bedrock server with a plugin API. The [Network repository](https://github.com/SteorraBE/Network) provides NetherNet, RakNet, Bedrock sessions and packet handling.
 
+## First launch
+
+New servers start in survival mode with PvP disabled and the whitelist enabled. Add yourself from the console using `whitelist add xuid:123456789` with your account number or `whitelist add "Your Name"`. The startup banner shows the effective access settings. Existing servers keep their configuration. Check `network.whitelist-enabled`, `world.game-mode` and `world.pvp` in `steorra.yml` and the saved whitelist settings before opening the server to other players.
+
+Plugins run inside the server JVM with the same file and network access as the server. Only install JARs from trusted sources. Run Steorra under a dedicated, restricted OS account and keep unrelated files and credentials out of its reach.
+
 ## Build from source
 
-Install JDK 21 and Git. Clone both repositories into the same parent directory. If you already have either checkout, skip its clone command.
+Install JDK 21 and Git. Use Git Bash or a POSIX shell to clone both repositories into the same parent directory. If you already have either checkout, skip its clone command.
 
 ```sh
 git clone https://github.com/SteorraBE/Network.git Network
 git clone https://github.com/SteorraBE/SteorraBE.git SteorraBE
 cd SteorraBE
+git -C ../Network checkout --detach "$(cat .github/network.sha)"
 ```
 
 Run `mvnw.cmd package` on Windows or `sh mvnw package` on Linux and macOS. The server JAR is built in `steorra/target`. On Windows, launch it with [start.bat](steorra/start.bat) and keep [SteorraLauncher.java](steorra/SteorraLauncher.java) beside it. For a packaged installation, extract the entire Windows ZIP.
@@ -70,7 +77,7 @@ The converter skips players, mobs, inventories and block entity data. Choose rep
 
 Edit networking code in the sibling [Network repository](https://github.com/SteorraBE/Network). Maven compiles those files directly, including local edits. Bedrock palettes and item data live in the [server resources](steorra/src/main/resources/bedrock).
 
-CI builds against Network's `main` branch. Merge Network changes there before publishing server changes that depend on them. Releases record the Network commit so you can check out that revision to reproduce a build.
+The test, Qodana and release workflows use the full Network commit in [.github/network.sha](.github/network.sha). Push that Network commit before pushing the corresponding server change. In PowerShell, check out the pinned version from SteorraBE with `git -C ../Network checkout --detach (Get-Content .github/network.sha)`. Local Maven builds use the sibling working tree, including edits.
 
 When migrating from the old submodule, preserve any local work in the sibling repository and move the old checkout out of `steorra/src/main/java/com/jaiden/steorra/core/network` to avoid compiling duplicate classes.
 

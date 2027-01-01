@@ -1,5 +1,6 @@
 package com.jaiden.steorra.api.event;
 
+import com.jaiden.steorra.core.CallbackFailure;
 import com.jaiden.steorra.core.TimingsProfiler;
 
 import java.util.List;
@@ -43,10 +44,9 @@ public class EventBus {
                 TimingsProfiler.startSection(listenerSection);
                 try {
                     ((EventListener<T>) listener).onEvent(event);
-                } catch (RuntimeException | LinkageError exception) {
+                } catch (Throwable exception) {
                     event.setCancelled(true);
-                    System.out.println("[EventBus] ERROR in " + listenerSection + " for "
-                            + eventSection + ": " + exception.getMessage());
+                    CallbackFailure.report("[EventBus] " + listenerSection + " for " + eventSection, exception);
                 } finally {
                     if (previouslyCancelled) event.setCancelled(true);
                     TimingsProfiler.endSection(listenerSection);

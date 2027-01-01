@@ -224,9 +224,16 @@ public class Server {
         } finally {
             if (!networkStarted) closeNetwork();
         }
-        console.row("RakNet", "UDP " + rakNetPort + "  /  " + networkPolicy.maxPlayers() + " slots");
-        if (netherNetServer != null)
-            console.row("NetherNet", "TCP " + netherNetSignalingPort + "  /  UDP " + netherNetWebRtcPort);
+        console.row("Access", (networkPolicy.access().enabled() ? "Whitelist on" : "Whitelist off")
+                + "  /  PvP " + (pvpEnabled ? "on" : "off") + "  /  "
+                + (worldGameMode == null ? "Saved mode" : worldGameMode == 1 ? "Creative" : "Survival"));
+        if (networkPolicy.access().enabled() && networkPolicy.access().list("allow.").isEmpty())
+            logInfo("Allow a player from the console with whitelist add xuid:<number>");
+        console.row("RakNet", "active  /  UDP " + rakNetPort + "  /  " + networkPolicy.maxPlayers() + " slots");
+        String netherNetStatus = netherNetServer == null ? "unavailable" : "active";
+        console.row("NetherNet", netherNetEnabled
+                ? netherNetStatus + "  /  TCP " + netherNetSignalingPort + "  /  UDP " + netherNetWebRtcPort
+                : "disabled");
 
         running.set(true);
         tickThread = new Thread(this::runTickLoop, "Server-Tick-Thread");
@@ -575,6 +582,7 @@ public class Server {
         bedrockPlayers.setEventBus(eventBus);
         this.commandManager = new CommandManager();
         this.commandManager.init();
+        com.jaiden.steorra.core.network.NetworkCommands.register(this, commandManager);
         new AdminCommands(this).register();
         this.playerManager = new PlayerManager(Path.of("playerdata"), worldManager, this::getBuildingStorage);
         this.operatorStore = new OperatorStore(Path.of("data", "operators.tsv"));
@@ -652,12 +660,22 @@ public class Server {
         java.util.function.LongConsumer pause = System.getProperty("os.name", "").startsWith("Windows")
                 ? Server::sleepWindowsTick : LockSupport::parkNanos;
         long nextTickTime = System.nanoTime();
+        int consecutiveFailures = 0;
 
         while (running.get()) {
             guard.pulse();
             long tickStart = System.nanoTime();
 
-            tick();
+            try {
+                tick();
+                consecutiveFailures = 0;
+            } catch (RuntimeException | LinkageError | AssertionError failure) {
+                if (++consecutiveFailures >= 3) throw failure;
+                System.err.println("[Server] Tick " + tickCount.get() + " failed");
+                failure.printStackTrace(System.err);
+            } finally {
+                TimingsProfiler.endSection("Tick");
+            }
 
             long tickDuration = System.nanoTime() - tickStart;
             lastTickDurationNs = tickDuration;
@@ -766,7 +784,6 @@ public class Server {
             try { backups.start(this::checkpoint); }
             finally { TimingsProfiler.endSection("Backup checkpoint"); }
         }
-        TimingsProfiler.endSection("Tick");
     }
 
     void recordTickDuration(long tickStartNs, long durationNs) {
@@ -840,6 +857,7 @@ public class Server {
             Thread.currentThread().interrupt();
         }
 
+        cleanup(networkPolicy::drain);
         closeNetwork();
         cleanup(backups::close);
         if (chunkPreparation != null) cleanup(chunkPreparation::close);
@@ -1001,7 +1019,16 @@ public class Server {
                     break;
                 }
 
-                commandManager.executeCommand(new ConsoleSender(), line);
+                try {
+                    scheduler.submitSyncTask(() -> commandManager.executeCommand(new ConsoleSender(), line)).get();
+                } catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                    break;
+                } catch (java.util.concurrent.CancellationException cancelled) {
+                    break;
+                } catch (java.util.concurrent.ExecutionException failure) {
+                    failure.getCause().printStackTrace(System.err);
+                }
             }
         }
     }

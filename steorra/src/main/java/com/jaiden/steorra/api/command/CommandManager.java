@@ -1,5 +1,6 @@
 package com.jaiden.steorra.api.command;
 
+import com.jaiden.steorra.core.CallbackFailure;
 import com.jaiden.steorra.api.command.defaults.HelpCommand;
 import com.jaiden.steorra.api.command.defaults.ListCommand;
 import com.jaiden.steorra.api.command.defaults.PlayerCommands;
@@ -113,8 +114,9 @@ public class CommandManager {
         try {
             cmd.parse(sender, label, args).ifPresentOrElse(cmd::execute,
                     () -> sender.sendMessage("Usage: " + cmd.getUsage()));
-        } catch (Exception e) {
-            sender.sendMessage("§cAn error occurred while running that command: " + e.getMessage());
+        } catch (Throwable e) {
+            CallbackFailure.report("[Command] " + label, e);
+            sender.sendMessage("§cAn error occurred while running that command.");
         } finally {
             TimingsProfiler.endSection(section);
         }

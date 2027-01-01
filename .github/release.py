@@ -88,8 +88,10 @@ def sync(version, api, metadata=None):
         prop = "steorra." + key
         replace(POM, f"(<{re.escape(prop)}>)[^<]+(</{re.escape(prop)}>)",
                 str(metadata[key]) if metadata else value)
-    for path in (POM, STARTER):
-        replace(path, ARTIFACT, version)
+    replace(POM, ARTIFACT, version)
+    replace(STARTER, r"(?s)(<id>workspace</id>.*?<steorra[.]version>)[^<]+(</steorra[.]version>)", version)
+    if re.fullmatch(BASE, version):
+        replace(STARTER, r"(?m)(^        <steorra[.]version>)[^<]+(</steorra[.]version>)", version)
     replace(POM, r"(<Steorra-Plugin-API>)[^<]+(</Steorra-Plugin-API>)", api)
     replace(JAVA / "api/plugin/PluginApi.java", r'(String VERSION = ")[^"]+(")', api)
     replace(ROOT / "plugin-starter/src/main/resources/plugin.yml", r"(api-version: ')[^']+(')", api)
@@ -99,7 +101,7 @@ def package(version):
     sys.path.insert(0, str(SERVER / "tools"))
     from build_version import packaged_version
     built = packaged_version(SERVER)
-    if version == project_version() and version.endswith("-dev.0"):
+    if version == project_version() and "-dev." in version:
         version = built
     if not re.fullmatch(BASE + rf"(?:-(?:beta|dev)\.{NUMBER})?", version) or built != version:
         raise ValueError("Build version does not match Maven")
@@ -161,7 +163,10 @@ def main():
     args = parser.parse_args()
     target, api = config()
     if args.sync:
-        return sync(target + "-dev.0", api)
+        current = project_version()
+        if not re.fullmatch(re.escape(target) + r"-dev[.][1-9][0-9]*", current):
+            current = target + "-dev.1"
+        return sync(current, api)
     if args.package:
         return package(args.package)
     if args.checksums:
@@ -171,7 +176,7 @@ def main():
             raise ValueError("Only advance after preparing a stable release")
         next_target = bump(target, "patch")
         replace(CONFIG, r"(?m)^(server\.version=)[^\n]+($)", next_target)
-        return sync(next_target + "-dev.0", api)
+        return sync(next_target + "-dev.1", api)
     version, previous = plan(target, args.kind, args.number, git("tag", "--list", "v*").splitlines())
     channel = args.kind if args.kind in ("development", "beta") else "stable"
     if not (NETWORK / ".git").exists() or not (NETWORK / "bedrock/BedrockProtocol.java").is_file():
