@@ -13,6 +13,10 @@ import java.util.regex.Pattern;
 public final class PasteUploader {
     public static final String DEFAULT_VIEWER = "https://api-docs-xi.vercel.app/timings/";
     private static final Pattern PASTE_ID = Pattern.compile("\"id\"\\s*:\\s*\"([A-Za-z0-9_-]{1,64})\"");
+    private static final Pattern SENSITIVE = Pattern.compile(
+            "(?i)-----BEGIN [A-Z ]*(?:PRIVATE KEY|CERTIFICATE)-----|"
+            + "\\b(?:clientJwt|clientDataJwt|authInfoJson|identityPublicKey|access_token|refresh_token)\\b|"
+            + "\\bBearer\\s+|eyJ[\\w-]+\\.[\\w-]+\\.[\\w-]+");
     private static final String ENDPOINT = "https://api.mclo.gs/1/log";
     private static final Pattern URL_PATTERN = Pattern.compile("\"url\"\\s*:\\s*\"([^\"]+)\"");
     private static final Pattern ERROR_PATTERN = Pattern.compile("\"error\"\\s*:\\s*\"([^\"]+)\"");
@@ -42,7 +46,14 @@ public final class PasteUploader {
         return viewerBase(viewer) + "?id=" + paste.substring(paste.lastIndexOf('/') + 1);
     }
 
+    static void checkReport(String content) throws IOException {
+        if (SENSITIVE.matcher(content).find()) {
+            throw new IOException("Report contains possible credentials. Review the local report.");
+        }
+    }
+
     public static String upload(String content) throws IOException {
+        checkReport(content);
         String body = "content=" + java.net.URLEncoder.encode(content, StandardCharsets.UTF_8);
 
         HttpRequest request = HttpRequest.newBuilder()

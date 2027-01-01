@@ -80,14 +80,15 @@ jobs:
         if: runner.os == 'Linux'
         run: python3 tools/check-travel.py "steorra/target/steorra-$(cat steorra/target/steorra-version.txt).jar"
       - name: Verify optional NetherNet provider
-        if: runner.os == 'Linux'
+        shell: bash
         env:
           STEORRA_TEST_NETHERNET: '1'
           STEORRA_TEST_OVERWORLD: '1'
         run: |
           sh mvnw -B -ntp -f ../Network/nethernet/pom.xml clean install -Dsteorra.soak=true
-          sh mvnw -B -ntp -Pnethernet -DskipTests package
-          python3 .github/smoke_test.py
+          sh mvnw -B -ntp -Pnethernet clean package
+          python .github/check_network.py --nethernet
+          python .github/smoke_test.py
       - name: Upload reports and logs
         if: failure()
         uses: actions/upload-artifact@v7

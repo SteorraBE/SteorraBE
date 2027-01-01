@@ -7,6 +7,8 @@ import com.jaiden.steorra.core.network.NetworkCommands;
 import com.jaiden.steorra.api.event.EventListener;
 import com.jaiden.steorra.api.event.PlayerLoginEvent;
 import com.jaiden.steorra.core.Server;
+import com.jaiden.steorra.core.TimingsProfiler;
+import com.jaiden.steorra.core.player.OperatorStore;
 import com.jaiden.steorra.core.network.bedrock.auth.LoginFixture;
 import com.jaiden.steorra.core.network.bedrock.packet.PlayerAuthInputPacket;
 import com.jaiden.steorra.core.network.bedrock.packet.TextPacket;
@@ -63,24 +65,29 @@ class ServerSessionTest {
 
     public static void main(String[] args) throws Exception {
         boolean soak = args[0].equals("soak");
-        boolean load = args[0].equals("load");
+        boolean baseline = args[0].equals("baseline");
+        boolean load = baseline || args[0].equals("load");
         String names = java.util.stream.IntStream.range(0, 100).mapToObj(i -> "Load" + i)
                 .collect(java.util.stream.Collectors.joining(", "));
         try (var socket = new DatagramSocket(0)) {
             Files.writeString(Path.of("steorra.yml"), """
+                    view-distance: 4
                     raknet-port: %d
                     nethernet:
-                      enabled: false
+                      enabled: %s
+                      webrtc-port: %d
                     network:
                       max-players: %d
                       queue-timeout-seconds: %d
                       whitelist-enabled: true
                       whitelist: [%s]
                     world:
-                      generator: flat
+                      generator: %s
+                      seed: 45
                       persistent: false
-                    """.formatted(socket.getLocalPort(), load ? 100 : 1, soak ? 2 : 15,
-                            load ? names : "Tester, Second"), java.nio.file.StandardOpenOption.CREATE_NEW);
+                    """.formatted(socket.getLocalPort(), Boolean.getBoolean("steorra.nethernet"),
+                            socket.getLocalPort() - 1, load ? 100 : 1, soak ? 2 : 15,
+                            load ? names : "Tester, Second", baseline ? "overworld" : "flat"), java.nio.file.StandardOpenOption.CREATE_NEW);
         }
         NativeItemRegistry.global().register("test:session", "minecraft:stone", 64);
         var server = new Server();
@@ -88,7 +95,8 @@ class ServerSessionTest {
         try {
             var fixture = new LoginFixture();
             if (load) {
-                exercisePlayers(server, fixture);
+                if (baseline) measureTerrain(server);
+                exercisePlayers(server, fixture, baseline);
                 System.out.println("Session checks complete");
                 return;
             }
@@ -97,6 +105,7 @@ class ServerSessionTest {
                 Thread.sleep(60_000);
                 assertTrue(server.getTickCount() > tick);
             }
+            checkAdmission(server, fixture);
             var pack = server.getNativeItemPack();
             int retained = server.getDefaultWorld().retainedChunkCount();
             try (var refused = new Client(fixture, false)) {
@@ -135,6 +144,14 @@ class ServerSessionTest {
                 var diagnostics = new CommandManager();
                 NetworkCommands.register(server, diagnostics);
                 checkCommands(server, diagnostics, first);
+                var identity = first.session.identity();
+                var commands = server.getCommandManager();
+                assertTrue(command(commands, "op Tester", null, true).contains("now an operator"));
+                assertTrue(server.getOperatorStore().isOperator(identity));
+                assertTrue(new OperatorStore(Path.of("data/operators.tsv")).isOperator(identity));
+                assertTrue(command(commands, "deop Tester", null, true).contains("no longer an operator"));
+                assertFalse(server.getOperatorStore().isOperator(identity));
+                assertFalse(new OperatorStore(Path.of("data/operators.tsv")).isOperator(identity));
                 checkInputLimits(server, first);
                 try (var duplicate = new Client(fixture, false)) {
                     duplicate.join();
@@ -173,6 +190,7 @@ class ServerSessionTest {
                 active.join();
                 active.await(BedrockSession.State.AWAITING_START_GAME);
                 assertEquals(savedX, active.session.player.x(), 0.001F);
+                assertFalse(server.getOperatorStore().isOperator(active.session.identity()));
                 queued.join();
                 assertEquals(BedrockSession.State.QUEUED, queued.session.state());
                 var rules = server.accessRules();
@@ -274,19 +292,77 @@ class ServerSessionTest {
         assertTrue(client.session.traffic().sentBytes() > 0);
     }
 
-    private static void exercisePlayers(Server server, LoginFixture fixture) throws Exception {
+    private static void checkAdmission(Server server, LoginFixture fixture) throws Exception {
+        assertEquals(2259, BedrockProtocol.PROTOCOL_VERSION);
+        assertEquals("1.26.70", BedrockProtocol.MINECRAFT_VERSION);
+        for (int version : new int[]{2258, 2260}) {
+            var transport = new TransportAuthenticationTest.Transport(true);
+            var session = new BedrockSession(transport, fixture.service);
+            try {
+                session.handleBatch(new byte[]{6, (byte) BedrockProtocol.REQUEST_NETWORK_SETTINGS_PACKET, 1,
+                        0, 0, (byte) (version >>> 8), (byte) version});
+                transport.tasks.remove().run();
+                assertTrue(transport.closed);
+                assertEquals("Unsupported Bedrock protocol " + version, transport.reason);
+                assertFalse(transport.sent.isEmpty());
+            } finally {
+                session.close();
+            }
+        }
+        var denied = new TransportAuthenticationTest.Transport(true);
+        var session = new BedrockSession(denied, fixture.service);
+        try {
+            var login = fixture.online("RS256", Map.of("xid", "789", "xname", "Unlisted", "sub", "guest"));
+            TransportAuthenticationTest.login(session, denied, login);
+            while (!denied.closed && !denied.tasks.isEmpty()) denied.tasks.remove().run();
+            assertTrue(denied.closed);
+            assertEquals("You are not on the server whitelist.", denied.reason);
+            assertEquals(0, server.getPlayerManager().onlineCount());
+        } finally {
+            session.close();
+        }
+    }
+
+    private static void measureTerrain(Server server) throws Exception {
+        var world = server.getDefaultWorld();
+        TimingsProfiler.startSampling();
+        for (boolean cached : new boolean[]{false, true}) {
+            var work = new java.util.concurrent.atomic.AtomicLong();
+            for (int row = 0; row < 12; row++) {
+                int z = 100 + row;
+                server.getScheduler().submitSyncTask(() -> {
+                    long start = System.nanoTime();
+                    for (int x = 100; x < 112; x++) {
+                        assertEquals(cached, world.loadedChunk(x, z).isPresent());
+                        world.chunk(x, z);
+                    }
+                    work.addAndGet(System.nanoTime() - start);
+                }).get(10, TimeUnit.SECONDS);
+            }
+            double seconds = work.get() / 1e9;
+            System.out.printf(Locale.ROOT, "Route cached=%s chunks/s=%.2f%n", cached, 144 / seconds);
+            System.out.println(TimingsProfiler.buildPlainReport().lines()
+                    .filter(line -> line.contains("p95")).findFirst().orElseThrow());
+            TimingsProfiler.reset();
+        }
+    }
+
+    private static void exercisePlayers(Server server, LoginFixture fixture, boolean baseline) throws Exception {
         int retained = server.getDefaultWorld().retainedChunkCount();
         var clients = new ArrayList<Client>();
         try (var workers = Executors.newVirtualThreadPerTaskExecutor()) {
             for (int count : new int[]{10, 25, 50, 100}) {
                 if (!clients.isEmpty()) TimeUnit.SECONDS.sleep(4);
+                var spawns = new ArrayList<Long>();
                 while (clients.size() < count) {
+                    long joined = System.nanoTime();
                     int i = clients.size();
                     var client = new Client(fixture, Map.of("xid", Integer.toString(1000 + i),
                             "xname", "Load" + i, "sub", "load" + i));
                     clients.add(client);
                     client.join();
                     client.spawn();
+                    spawns.add(System.nanoTime() - joined);
                 }
                 assertEquals(count, server.getPlayerManager().onlineCount());
                 assertEquals(count, server.getBedrockPlayers().snapshot().size());
@@ -307,6 +383,17 @@ class ServerSessionTest {
                 long elapsed = System.nanoTime() - start;
                 var after = server.networkPolicy().traffic.snapshot(System.nanoTime());
                 samples.sort(Long::compareTo);
+                if (baseline) {
+                    spawns.sort(Long::compare);
+                    int disconnected = (int) clients.stream().filter(client -> client.transport.closed).count();
+                    System.gc();
+                    System.out.printf(Locale.ROOT, "Tier %d spawn-p95-ms=%.2f disconnected=%d%n",
+                            count, spawns.get(Math.ceilDiv(spawns.size() * 95, 100) - 1) / 1e6, disconnected);
+                    assertEquals(0, disconnected);
+                    System.out.println(TimingsProfiler.buildPlainReport().lines()
+                            .filter(line -> line.contains("p95")).findFirst().orElseThrow());
+                    TimingsProfiler.reset();
+                }
                 long heap = Runtime.getRuntime().totalMemory() - Runtime.getRuntime().freeMemory();
                 System.out.printf(Locale.ROOT,
                         "Load %d players, %d samples, %.1f actions/s, p50 %.2f ms, p95 %.2f ms, in %d B, out %d B, heap %d MiB%n",

@@ -1,8 +1,13 @@
 """Check both distributed artifacts after the default Maven package build."""
+import argparse
+import tempfile
 import subprocess
 from pathlib import Path
 from zipfile import ZipFile
 
+parser = argparse.ArgumentParser()
+parser.add_argument("--nethernet", action="store_true")
+optional = parser.parse_args().nethernet
 target = Path(__file__).resolve().parents[1] / "steorra/target"
 version = (target / "steorra-version.txt").read_text().strip()
 required = {
@@ -18,8 +23,12 @@ with ZipFile(path) as jar:
     files = set(jar.namelist())
     if missing := required - files:
         raise SystemExit(f"{path.name} is missing {sorted(missing)}")
+    provider = "com/jaiden/steorra/core/network/nethernet/CloudburstProvider.class"
+    for marker in (provider, "org/cloudburstmc/", "libdatachannel"):
+        if any(marker in entry for entry in files) != optional:
+            raise SystemExit(f"{path.name} has incorrect provider packaging for {marker}")
     for entry in files:
-        if "cloudburstmc/" in entry or "libdatachannel" in entry or entry.endswith("/LoginFixture.class"):
+        if entry.endswith("/LoginFixture.class"):
             raise SystemExit(f"{path.name} unexpectedly contains {entry}")
     print(f"Verified {path.name}")
 
@@ -34,3 +43,9 @@ with ZipFile(api) as jar:
 modules = subprocess.check_output(["jdeps", "--print-module-deps", str(api)], text=True).strip()
 if modules != "java.base":
     raise SystemExit(f"Unexpected public API dependencies: {modules}")
+
+sources = sorted((target.parents[1] / "extension-starter/src/main/java").rglob("*.java"))
+with tempfile.TemporaryDirectory() as classes:
+    subprocess.run(["javac", "--release", "21", "-proc:none", "-cp", str(api), "-d", classes,
+                    *map(str, sources)], check=True)
+print("Verified starter against the standalone API")
