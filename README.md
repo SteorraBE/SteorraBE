@@ -8,7 +8,7 @@ Steorra is a Java 21 Bedrock server with a standalone [extension API](EXTENSIONS
 
 New servers start in survival mode with PvP disabled and the whitelist enabled. Add yourself from the console using `whitelist add xuid:123456789` with your account number or `whitelist add "Your Name"`. The startup banner shows the effective access settings. Existing servers keep their configuration. Check `network.whitelist-enabled`, `world.game-mode` and `world.pvp` in `steorra.yml` and the saved whitelist settings before opening the server to other players.
 
-Plugins run inside the server JVM with the same file and network access as the server. Only install JARs from trusted sources. Run Steorra under a dedicated, restricted OS account and keep unrelated files and credentials out of its reach.
+Extensions run inside the server JVM with the same file and network access as the server. Only install JARs from trusted sources. Run Steorra under a dedicated, restricted OS account and keep unrelated files and credentials out of its reach.
 
 ## Build from source
 
@@ -97,7 +97,7 @@ palette loading and pack construction. Wire codecs and transport changes belong 
 
 ## Documentation
 
-- [API documentation](https://api-docs-xi.vercel.app/) and [timings viewer](https://api-docs-xi.vercel.app/timings/) · [Website source](https://github.com/SteorraBE/api-docs)
+- [Extension API and migration](EXTENSIONS.md) and [timings viewer](https://api-docs-xi.vercel.app/timings/) · [Website source](https://github.com/SteorraBE/api-docs)
 
 ## License
 

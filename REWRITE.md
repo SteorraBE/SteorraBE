@@ -24,3 +24,28 @@ Audited 8327da2 and its child 185aea3 on rewrite/v2 before editing. The child al
 - [ ] Real Bedrock clients on both transports with varied networks and sustained multiplayer gameplay. Short simulated sessions do not establish production capacity.
 - [ ] Exercise each gameplay rule and presentation path in migrated third-party extensions. Current tests cover representative paths. The two optional world benchmark drivers require a separately supplied API 2.0 MultiWorld extension.
 - [ ] Run hosted Linux and Windows workflows. Local verification was on Windows with Java 21.
+
+## Local verification
+
+Windows, Temurin 21.0.13.1, Network e9eca11. The default server build passed 173
+tests including the opt-in load test. Network passed 44 and the provider passed
+4 including loopback discovery. Both server builds passed the starter smoke test.
+The default build passed travel write, restart and restore. The API JAR has only
+java.base dependencies according to jdeps. The extracted kit and documentation
+example compiled outside the reactor. Checkstyle reported 62 findings against a
+104 baseline and SpotBugs reported 186 against 235. No baseline was raised.
+
+A separate run of ServerSessionTest#simultaneousPlayers used five rounds of
+simulated local sessions per tier. These are short in-memory movement and chat
+bursts. The figures exclude internet and transport latency.
+
+| Sessions | Samples | Actions/s | Median ms | p95 ms |
+| ---: | ---: | ---: | ---: | ---: |
+| 10 | 50 | 3020.6 | 1.13 | 7.48 |
+| 25 | 125 | 5043.8 | 0.89 | 4.94 |
+| 50 | 250 | 4714.8 | 0.90 | 10.37 |
+| 100 | 500 | 4239.7 | 0.62 | 12.97 |
+
+The full suite ran alongside static analysis and measured 3265.8 actions/s at
+100 sessions. The variation warrants repeated controlled runs before claiming a
+speed improvement.
