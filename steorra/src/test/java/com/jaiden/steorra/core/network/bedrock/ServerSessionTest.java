@@ -328,6 +328,7 @@ class ServerSessionTest {
         TimingsProfiler.startSampling();
         for (boolean cached : new boolean[]{false, true}) {
             var work = new java.util.concurrent.atomic.AtomicLong();
+            var sample = new java.util.concurrent.atomic.AtomicLong();
             for (int row = 0; row < 12; row++) {
                 int z = 100 + row;
                 server.getScheduler().submitSyncTask(() -> {
@@ -337,7 +338,14 @@ class ServerSessionTest {
                         world.chunk(x, z);
                     }
                     work.addAndGet(System.nanoTime() - start);
+                    sample.set(TimingsProfiler.getTickSamples());
                 }).get(10, TimeUnit.SECONDS);
+                // Scheduler completion precedes TickEngine.recordTick. Keep each row in its own sample.
+                long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+                while (TimingsProfiler.getTickSamples() <= sample.get()) {
+                    assertTrue(System.nanoTime() < deadline, "Missing terrain tick");
+                    Thread.sleep(1);
+                }
             }
             double seconds = work.get() / 1e9;
             System.out.printf(Locale.ROOT, "Route cached=%s chunks/s=%.2f%n", cached, 144 / seconds);
@@ -353,6 +361,7 @@ class ServerSessionTest {
         try (var workers = Executors.newVirtualThreadPerTaskExecutor()) {
             for (int count : new int[]{10, 25, 50, 100}) {
                 if (!clients.isEmpty()) TimeUnit.SECONDS.sleep(4);
+                if (baseline) TimingsProfiler.reset();
                 var spawns = new ArrayList<Long>();
                 while (clients.size() < count) {
                     long joined = System.nanoTime();
