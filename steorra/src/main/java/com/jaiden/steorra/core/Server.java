@@ -431,7 +431,7 @@ public class Server {
                                 int worldSpawnX, int worldSpawnY, int worldSpawnZ) {
         Path worldDirectory = Path.of("worlds", worldName);
         var configured = worldGenerator.equals("overworld")
-                ? new ManagedTerrain(worldGenerator, worldSurfaceY, worldSeed, OverworldGenerator.Version.RIDGES)
+                ? new ManagedTerrain(worldGenerator, worldSurfaceY, worldSeed, OverworldGenerator.Version.FORESTS)
                 : new ManagedTerrain(worldGenerator, worldSurfaceY);
         if (worldPersistent && Files.notExists(worldDirectory) && worldGenerator.equals("overworld")
                 && !canonicalBlockPalette) {

@@ -54,15 +54,19 @@ final class OverworldSurface {
         var blocks = new SurfaceBlocks(registry, version);
         int startX = chunk.x() * SubChunk.SIZE;
         int startZ = chunk.z() * SubChunk.SIZE;
-        int endX = startX + SubChunk.SIZE - 1;
-        int endZ = startZ + SubChunk.SIZE - 1;
-        int reach = canopyReach();
-        for (int gx = treeCell(startX - reach); gx <= treeCell(endX + reach); gx++) {
-            for (int gz = treeCell(startZ - reach); gz <= treeCell(endZ + reach); gz++) {
-                Tree tree = tree(gx, gz);
-                if (tree != null && tree.baseY() + tree.height() + 1 <= chunk.maxY()) {
-                    if (features != null && features.occupied(tree.x(), tree.z())) continue;
-                    placeTree(chunk, blocks, tree, startX, startZ);
+        if (version == OverworldGenerator.Version.FORESTS) {
+            new Forest(chunk, registry, seed, seaLevel, features).generate();
+        } else {
+            int endX = startX + SubChunk.SIZE - 1;
+            int endZ = startZ + SubChunk.SIZE - 1;
+            int reach = canopyReach();
+            for (int gx = treeCell(startX - reach); gx <= treeCell(endX + reach); gx++) {
+                for (int gz = treeCell(startZ - reach); gz <= treeCell(endZ + reach); gz++) {
+                    Tree tree = tree(gx, gz);
+                    if (tree != null && tree.baseY() + tree.height() + 1 <= chunk.maxY()) {
+                        if (features != null && features.occupied(tree.x(), tree.z())) continue;
+                        placeTree(chunk, blocks, tree, startX, startZ);
+                    }
                 }
             }
         }
@@ -70,7 +74,7 @@ final class OverworldSurface {
             for (int z = 0; z < SubChunk.SIZE; z++) {
                 if (features != null && features.occupied(startX + x, startZ + z)) continue;
                 int y = heights[x][z] + 1;
-                if (version == OverworldGenerator.Version.RIDGES
+                if (version.usesRidges()
                         && (y <= seaLevel || y >= chunk.maxY())) continue;
                 if (version.usesCaverns() && chunk.blockStateId(x, y - 1, z) == chunk.airStateId()) continue;
                 int roll = plantRoll(startX + x, startZ + z);
@@ -142,6 +146,7 @@ final class OverworldSurface {
         if (natural && y >= seaLevel + 57) return false;
         int biome = landscape ? sample(x, z).biome() : biome(seed, x, z, y, seaLevel);
         if (biome == DESERT && plantRoll(x, z) < 4 || biome == BAMBOO_JUNGLE && plantRoll(x, z) < 8) return false;
+        if (version == OverworldGenerator.Version.FORESTS) return true; // Forest reserves the actual spawn.
         int reach = canopyReach();
         for (int gx = treeCell(x - reach); gx <= treeCell(x + reach); gx++) {
             for (int gz = treeCell(z - reach); gz <= treeCell(z + reach); gz++) {

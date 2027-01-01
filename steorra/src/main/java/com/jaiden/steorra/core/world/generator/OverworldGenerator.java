@@ -11,7 +11,7 @@ import com.jaiden.steorra.api.world.generator.WorldGenerator;
 
 public final class OverworldGenerator implements WorldGenerator {
     public enum Version {
-        SURFACE, CAVES, BIOMES, LAVA_POOLS, NATURAL, FRONTIER, LANDSCAPE, DENSITY, CLIMATE, CAVERNS, DECORATED, STRUCTURES, RIDGES;
+        SURFACE, CAVES, BIOMES, LAVA_POOLS, NATURAL, FRONTIER, LANDSCAPE, DENSITY, CLIMATE, CAVERNS, DECORATED, STRUCTURES, RIDGES, FORESTS;
 
         boolean usesLandscape() {
             return this == LANDSCAPE || usesDensity();
@@ -34,7 +34,11 @@ public final class OverworldGenerator implements WorldGenerator {
         }
 
         boolean usesStructures() {
-            return this == STRUCTURES || this == RIDGES;
+            return this == STRUCTURES || usesRidges();
+        }
+
+        boolean usesRidges() {
+            return this == RIDGES || this == FORESTS;
         }
     }
 
@@ -190,9 +194,9 @@ public final class OverworldGenerator implements WorldGenerator {
         if (version != Version.SURFACE) {
             new OverworldUnderground(chunk, heights, stone, deepslate)
                     .generate(context, seaLevel, version == Version.LAVA_POOLS || natural(),
-                            version == Version.FRONTIER || landscape, caves, version == Version.RIDGES ? biomes : null);
+                            version == Version.FRONTIER || landscape, caves, version.usesRidges() ? biomes : null);
         }
-        if (version == Version.RIDGES)
+        if (version.usesRidges())
             new BiomeRelief(registry, seed, seaLevel).place(chunk, heights, biomes);
         SurfaceFeatures features = version.usesDecorations()
                 ? new SurfaceFeatures(context, chunk, seaLevel, version) : null;

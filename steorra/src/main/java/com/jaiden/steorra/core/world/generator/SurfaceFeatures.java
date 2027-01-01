@@ -14,7 +14,6 @@ import static com.jaiden.steorra.core.world.generator.OverworldGenerator.*;
 final class SurfaceFeatures {
     private static final int GRID = 20;
     private static final int JITTER = 4;
-    private static final int MARGIN = JITTER + 5 + 3;
     private final int startX, startZ, sea, spawnX, spawnZ;
     private final long seed;
     private final Version version;
@@ -44,13 +43,16 @@ final class SurfaceFeatures {
             int height = ((Number) state.get("height")).intValue();
             if (height < snow.length && Boolean.FALSE.equals(state.get("covered_bit"))) snow[height] = blocks.stateId(state);
         }
-        for (int gx = Math.floorDiv(startX - MARGIN, GRID); gx <= Math.floorDiv(startX + 15 + MARGIN, GRID); gx++) {
-            for (int gz = Math.floorDiv(startZ - MARGIN, GRID); gz <= Math.floorDiv(startZ + 15 + MARGIN, GRID); gz++) {
+        // Include obstacles under distant roots even when only the canopy enters this chunk.
+        int range = version == Version.FORESTS ? Forest.REACH + 3 + 5 : 8;
+        int margin = range + JITTER;
+        for (int gx = Math.floorDiv(startX - margin, GRID); gx <= Math.floorDiv(startX + 15 + margin, GRID); gx++) {
+            for (int gz = Math.floorDiv(startZ - margin, GRID); gz <= Math.floorDiv(startZ + 15 + margin, GRID); gz++) {
                 var random = new SplittableRandom(coordinateSeed(seed ^ 0x4FBC12L, gx, gz));
                 int x = gx * GRID + random.nextInt(-JITTER, JITTER + 1);
                 int z = gz * GRID + random.nextInt(-JITTER, JITTER + 1);
                 if (Math.abs(x - spawnX) <= 9 && Math.abs(z - spawnZ) <= 9) continue;
-                if (x < startX - 8 || x > startX + 23 || z < startZ - 8 || z > startZ + 23) continue;
+                if (x < startX - range || x > startX + 15 + range || z < startZ - range || z > startZ + 15 + range) continue;
                 var feature = choose(x, z, random);
                 if (feature != null) features.add(feature);
             }
@@ -102,6 +104,10 @@ final class SurfaceFeatures {
                     || Caverns.openingDepth(seed, x + dx, z + dz, sea, column.height()) != 0) return null;
         }
         return new Feature(Kind.ROCK, x, z, y, radius, radius, biome);
+    }
+
+    boolean nearSpawn(int x, int z) {
+        return Math.abs(x - spawnX) <= Forest.REACH && Math.abs(z - spawnZ) <= Forest.REACH;
     }
 
     boolean occupied(int x, int z) {
@@ -191,7 +197,7 @@ final class SurfaceFeatures {
         for (int x = 0; x < 16; x++) for (int z = 0; z < 16; z++) {
             if (!Climate.snowy(biomes[x][z]) || (startX + x == spawnX && startZ + z == spawnZ)) continue;
             int ground = heights[x][z];
-            int y = Math.min(chunk.maxY(), ground + 19);
+            int y = Math.min(chunk.maxY(), ground + (version == Version.FORESTS ? 40 : 19));
             while (y >= ground && chunk.blockStateId(x, y, z) == chunk.airStateId()) y--;
             if (y < ground || y == chunk.maxY()) continue;
             double drift = valueNoise(seed ^ 0x392AFL, startX + x, startZ + z, 7);
