@@ -86,7 +86,7 @@ def main():
     if overworld:
         profile, = work.rglob("terrain-profile.txt")
         saved = profile.read_text()
-        if saved.splitlines()[:2] != ["steorra-terrain-15", "overworld"]:
+        if saved.splitlines()[:2] != ["steorra-terrain-16", "overworld"]:
             raise RuntimeError(f"Unexpected terrain profile {saved!r}")
         run(command, work)
         if profile.read_text() != saved:

@@ -19,7 +19,7 @@ import static org.junit.jupiter.api.Assertions.*;
 class LandscapeTest {
     @Test
     void preservesWorldVersions(@TempDir Path root) throws Exception {
-        for (Version v : new Version[]{Version.FRONTIER, Version.LANDSCAPE, Version.DENSITY, Version.CLIMATE, Version.CAVERNS, Version.DECORATED, Version.STRUCTURES, Version.RIDGES, Version.FORESTS}) {
+        for (Version v : new Version[]{Version.FRONTIER, Version.LANDSCAPE, Version.DENSITY, Version.CLIMATE, Version.CAVERNS, Version.DECORATED, Version.STRUCTURES, Version.RIDGES, Version.FORESTS, Version.CONTINENTS}) {
             Path dir = root.resolve(v.name());
             var preset = new ManagedTerrain("overworld", 63, 42L, v);
             ManagedTerrain.loadOrCreate(dir, preset);
@@ -30,7 +30,7 @@ class LandscapeTest {
         var settings = PluginWorldCatalog.settings("Forest", 42L, spawn);
         var def = new Definition(settings.id(), "Forest", 42L, "OVERWORLD", spawn);
         catalog.add("MultiWorld", def);
-        assertEquals(Version.FORESTS, new PluginWorldCatalog(root.resolve("plugins")).find("Forest").terrain());
+        assertEquals(Version.CONTINENTS, new PluginWorldCatalog(root.resolve("plugins")).find("Forest").terrain());
         var file = catalog.directory(def.id()).resolve("plugin-world.properties");
         Files.write(file, Files.readAllLines(file).stream().filter(s -> !s.startsWith("overworldVersion=")).toList());
         assertEquals(Version.FRONTIER, new PluginWorldCatalog(root.resolve("plugins")).find("Forest").terrain());
@@ -65,7 +65,7 @@ class LandscapeTest {
         var blocks = BedrockVanillaBlockData.load().blockStates();
         int air = blocks.stateId(blocks.type("minecraft:air").defaultState());
         int water = blocks.stateId(blocks.type("minecraft:water").defaultState());
-        for (var version : new Version[]{Version.LANDSCAPE, Version.DENSITY, Version.CLIMATE, Version.CAVERNS, Version.DECORATED, Version.STRUCTURES, Version.RIDGES, Version.FORESTS}) {
+        for (var version : new Version[]{Version.LANDSCAPE, Version.DENSITY, Version.CLIMATE, Version.CAVERNS, Version.DECORATED, Version.STRUCTURES, Version.RIDGES, Version.FORESTS, Version.CONTINENTS}) {
             var generator = new OverworldGenerator(63, version);
             for (long seed : new long[]{0, 1, 42, 12345}) {
                 var spawn = generator.spawnNear(seed, 0, 0);

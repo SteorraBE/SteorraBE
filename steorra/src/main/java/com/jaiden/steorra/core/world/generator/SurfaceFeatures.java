@@ -44,7 +44,7 @@ final class SurfaceFeatures {
             if (height < snow.length && Boolean.FALSE.equals(state.get("covered_bit"))) snow[height] = blocks.stateId(state);
         }
         // Include obstacles under distant roots even when only the canopy enters this chunk.
-        int range = version == Version.FORESTS ? Forest.REACH + 3 + 5 : 8;
+        int range = version.usesForests() ? Forest.REACH + 3 + 5 : 8;
         int margin = range + JITTER;
         for (int gx = Math.floorDiv(startX - margin, GRID); gx <= Math.floorDiv(startX + 15 + margin, GRID); gx++) {
             for (int gz = Math.floorDiv(startZ - margin, GRID); gz <= Math.floorDiv(startZ + 15 + margin, GRID); gz++) {
@@ -197,7 +197,7 @@ final class SurfaceFeatures {
         for (int x = 0; x < 16; x++) for (int z = 0; z < 16; z++) {
             if (!Climate.snowy(biomes[x][z]) || (startX + x == spawnX && startZ + z == spawnZ)) continue;
             int ground = heights[x][z];
-            int y = Math.min(chunk.maxY(), ground + (version == Version.FORESTS ? 40 : 19));
+            int y = Math.min(chunk.maxY(), ground + (version.usesForests() ? 40 : 19));
             while (y >= ground && chunk.blockStateId(x, y, z) == chunk.airStateId()) y--;
             if (y < ground || y == chunk.maxY()) continue;
             double drift = valueNoise(seed ^ 0x392AFL, startX + x, startZ + z, 7);

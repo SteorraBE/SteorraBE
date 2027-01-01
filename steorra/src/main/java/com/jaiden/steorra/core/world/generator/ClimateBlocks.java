@@ -34,7 +34,7 @@ final class ClimateBlocks {
         return registry.stateId(registry.type("minecraft:" + name).defaultState());
     }
 
-    void cover(Chunk chunk, int x, int z, int y, int sea, int biome, double patch, long openings) {
+    void cover(Chunk chunk, int x, int z, int y, int sea, int biome, double patch, long openings, boolean steep) {
         int top = switch (biome) {
             case STONE_BEACH, STONY_PEAKS -> patch < -.3 ? gravel : stone;
             case MOUNTAINS -> patch < -.35 ? gravel : y > sea + 43 ? stone : grass;
@@ -50,7 +50,10 @@ final class ClimateBlocks {
             case RIVER, FROZEN_RIVER -> patch > .4 ? clay : patch < -.22 ? gravel : sand;
             default -> y >= sea ? grass : y < sea - 8 || patch < -.22 ? gravel : sand;
         };
-        int soil = top == stone || top == packedIce || top == snow ? stone
+        if (steep && !Climate.badlands(biome)) {
+            top = biome == DESERT ? sandstone : patch < -.52 ? gravel : stone;
+        }
+        int soil = top == sandstone ? sandstone : top == stone || top == packedIce || top == snow ? stone
                 : top == sand || top == gravel ? top : dirt;
         chunk.setBlockStateId(x, y, z, top);
         for (int depth = 1; depth < OverworldGenerator.TOPSOIL_DEPTH; depth++) {

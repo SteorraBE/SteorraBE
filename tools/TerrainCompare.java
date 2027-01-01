@@ -20,7 +20,7 @@ public final class TerrainCompare {
         int x1 = Math.addExact(x0, width), z1 = Math.addExact(z0, depth);
         var registry = BedrockVanillaBlockData.load().blockStates();
         int air = registry.stateId(registry.type("minecraft:air").defaultState());
-        var generator = new OverworldGenerator(63, OverworldGenerator.Version.FORESTS);
+        var generator = new OverworldGenerator(63, OverworldGenerator.Version.CONTINENTS);
         var settings = WorldSettings.overworld("comparison", seed, 1, generator.spawnNear(seed, 0, 0));
         var context = new GenerationContext(settings, registry);
         int missing = 0;

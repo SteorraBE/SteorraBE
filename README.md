@@ -56,7 +56,9 @@ Use the [extension starter](extension-starter) with Java 21 and the
 
 In the `world` section of `steorra.yml`, set `name` to an unused world name, set `generator` to `overworld` and choose a numeric `seed`. Restart the server. The default preset is still `flat`.
 
-New Overworlds use `steorra-terrain-15`. Existing worlds retain their saved generator when you explore new chunks. Steorra uses its own terrain algorithms. Expect different terrain at the same seed and coordinates in vanilla Bedrock.
+New Overworlds use `steorra-terrain-16`. Existing worlds retain their saved generator when you explore new chunks. Steorra uses its own terrain algorithms. Expect different terrain at the same seed and coordinates in vanilla Bedrock.
+
+Profile 16 uses separate fields for river channels and mountain ridges. Continental shelves descend into deep ocean basins. Inland, river valleys cross rolling plains and cut gorges through uplands. Intersecting ridges form spurs and saddles. Steep faces expose rock, with sandstone in deserts. These changes affect the shape of the land and spawn locations even when you reuse a seed.
 
 The generator selects among 43 surface and ocean biomes. Erosion, climate and distance from the coast shape mountain ridges, river valleys, wetlands and dunes. Badlands expose colored terracotta bands, and frozen oceans can contain icebergs. The highlands also have cliffs, overhangs and arches.
 
@@ -75,7 +77,7 @@ $version = (Get-Content steorra/target/steorra-version.txt).Trim()
 java -cp "steorra/target/steorra-$version.jar" tools/TerrainCompare.java ./reference 42 -1 -1 2 2
 ```
 
-The tool generates profile 15 in memory and reports per-chunk differences as CSV. It compares all block layers and biome IDs and measures the height of the highest non-air block, including water and foliage. Missing chunks or differences cause a nonzero exit. Conversion can change block states or discard biome information. Check what the importer preserved before interpreting the results as evidence of vanilla parity.
+The tool generates profile 16 in memory and reports per-chunk differences as CSV. It compares all block layers and biome IDs and measures the height of the highest non-air block, including water and foliage. Missing chunks or differences cause a nonzero exit. Conversion can change block states or discard biome information. Check what the importer preserved before interpreting the results as evidence of vanilla parity.
 
 ## Nether and End travel
 

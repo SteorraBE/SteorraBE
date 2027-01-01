@@ -11,7 +11,7 @@ import com.jaiden.steorra.api.world.generator.WorldGenerator;
 
 public final class OverworldGenerator implements WorldGenerator {
     public enum Version {
-        SURFACE, CAVES, BIOMES, LAVA_POOLS, NATURAL, FRONTIER, LANDSCAPE, DENSITY, CLIMATE, CAVERNS, DECORATED, STRUCTURES, RIDGES, FORESTS;
+        SURFACE, CAVES, BIOMES, LAVA_POOLS, NATURAL, FRONTIER, LANDSCAPE, DENSITY, CLIMATE, CAVERNS, DECORATED, STRUCTURES, RIDGES, FORESTS, CONTINENTS;
 
         boolean usesLandscape() {
             return this == LANDSCAPE || usesDensity();
@@ -38,7 +38,11 @@ public final class OverworldGenerator implements WorldGenerator {
         }
 
         boolean usesRidges() {
-            return this == RIDGES || this == FORESTS;
+            return this == RIDGES || usesForests();
+        }
+
+        boolean usesForests() {
+            return this == FORESTS || this == CONTINENTS;
         }
     }
 
@@ -123,6 +127,17 @@ public final class OverworldGenerator implements WorldGenerator {
             }
         }
 
+        boolean[][] cliffs = null;
+        if (version == Version.CONTINENTS) {
+            cliffs = new boolean[16][16];
+            java.util.function.IntBinaryOperator terrain = (x, z) ->
+                    x >= 0 && x < 16 && z >= 0 && z < 16 ? heights[x][z]
+                    : surfaceHeight(seed, startX + x, startZ + z, chunk.minY(), chunk.maxY());
+            for (int x = 0; x < 16; x++) for (int z = 0; z < 16; z++) {
+                cliffs[x][z] = heights[x][z] > seaLevel && ContinentalTerrain.steep(x, z, heights[x][z], terrain);
+            }
+        }
+
         var registry = context.blockStates();
         var climate = version.usesClimate() ? new ClimateBlocks(registry) : null;
         int stone = id(registry, "stone");
@@ -152,7 +167,8 @@ public final class OverworldGenerator implements WorldGenerator {
                 if (climate != null) {
                     for (int y = height + 1; y <= seaLevel; y++) chunk.setBlockStateId(x, y, z, water);
                     double patch = valueNoise(seed ^ 0xAC4DL, startX + x, startZ + z, 12);
-                    climate.cover(chunk, x, z, height, seaLevel, biomes[x][z], patch, openings);
+                    climate.cover(chunk, x, z, height, seaLevel, biomes[x][z], patch, openings,
+                            cliffs != null && cliffs[x][z]);
                     continue;
                 }
                 if (landscape) {
@@ -204,7 +220,7 @@ public final class OverworldGenerator implements WorldGenerator {
         if (hasBiomes()) {
             new OverworldSurface(seed, seaLevel, (x, z) -> surfaceHeight(seed, x, z, chunk.minY(), chunk.maxY()),
                     natural(), version)
-                    .decorate(chunk, registry, heights, biomes, features);
+                    .decorate(chunk, registry, heights, biomes, features, cliffs);
         }
         if ((version == Version.FRONTIER || landscape) && (caves == null || !caves.hasEntrance())
                 && (features == null || !features.intersectsRuin()))

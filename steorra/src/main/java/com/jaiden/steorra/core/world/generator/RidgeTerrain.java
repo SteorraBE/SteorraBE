@@ -54,21 +54,21 @@ final class RidgeTerrain {
         return new Landscape(shape.top(), biome, Climate.snowy(biome), shape.gaps());
     }
 
-    private static double field(long seed, double x, double z, double scale) {
+    static double field(long seed, double x, double z, double scale) {
         return .70 * noise(seed, x, z, scale) + .22 * noise(seed + 1, x, z, scale * .46)
                 + .08 * noise(seed + 2, x, z, scale * .19);
     }
 
-    private static double mix(double a, double b, double t) { return a + t * (b - a); }
+    static double mix(double a, double b, double t) { return a + t * (b - a); }
 
-    private static double ramp(double low, double high, double value) {
+    static double ramp(double low, double high, double value) {
         double t = Math.clamp((value - low) / (high - low), 0, 1);
         return t * t * (3 - 2 * t);
     }
 
     private static double fade(double t) { return t * t * t * (t * (6 * t - 15) + 10); }
 
-    private static double noise(long seed, double x, double z, double scale) {
+    static double noise(long seed, double x, double z, double scale) {
         // Offset each lattice independently so world origin isn't a zero of every octave.
         long offset = coordinateSeed(seed, 17, 41);
         double u = x / scale + (offset & 65535) / 256.0;

@@ -44,12 +44,14 @@ final class Forest {
     private final long seed;
     private final int sea, startX, startZ;
     private final SurfaceFeatures features;
+    private final Version version;
     private Timber wood;
     private Form form;
     private long shape;
     private SplittableRandom random;
 
-    Forest(Chunk chunk, BlockStateRegistry blocks, long seed, int sea, SurfaceFeatures features) {
+    Forest(Chunk chunk, BlockStateRegistry blocks, long seed, int sea, SurfaceFeatures features, Version version) {
+        this.version = version;
         this.chunk = chunk;
         this.blocks = blocks;
         this.seed = seed;
@@ -74,7 +76,7 @@ final class Forest {
     }
 
     private Landscape sample(int x, int z) {
-        return Landscape.sample(seed, x, z, sea, chunk.minY(), chunk.maxY(), Version.FORESTS);
+        return Landscape.sample(seed, x, z, sea, chunk.minY(), chunk.maxY(), version);
     }
 
     void generate() {
@@ -89,17 +91,23 @@ final class Forest {
                 if (y < sea || y + 6 > chunk.maxY()) continue;
                 Form type = choose(column.biome(), x, z, pick);
                 if (type == null || Caverns.openingDepth(seed, x, z, sea, y) > 0) continue;
+                if (steep(x, y, z)) continue;
                 if (type.wide() && !supportsSquare(x, y, z)) continue;
                 grow(type, x, y, z);
             }
         }
     }
 
+    private boolean steep(int x, int y, int z) {
+        return version == Version.CONTINENTS && ContinentalTerrain.steep(x, z, y,
+                (wx, wz) -> sample(wx, wz).height());
+    }
+
     private boolean supportsSquare(int x, int y, int z) {
         for (int i = 1; i <= 3; i++) {
             int wx = x + (i & 1), wz = z + (i >> 1);
             int floor = sample(wx, wz).height();
-            if (floor < sea || Math.abs(y - floor) > 1 || features.occupied(wx, wz)
+            if (floor < sea || Math.abs(y - floor) > 1 || steep(wx, floor, wz) || features.occupied(wx, wz)
                     || Caverns.openingDepth(seed, wx, wz, sea, floor) > 0) return false;
         }
         return true;

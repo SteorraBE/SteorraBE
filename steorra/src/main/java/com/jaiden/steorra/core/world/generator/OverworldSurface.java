@@ -50,12 +50,13 @@ final class OverworldSurface {
         return moisture > 0.03 ? VanillaBiomeIds.FOREST : VanillaBiomeIds.PLAINS;
     }
 
-    void decorate(Chunk chunk, BlockStateRegistry registry, int[][] heights, int[][] biomes, SurfaceFeatures features) {
+    void decorate(Chunk chunk, BlockStateRegistry registry, int[][] heights, int[][] biomes, SurfaceFeatures features,
+                  boolean[][] cliffs) {
         var blocks = new SurfaceBlocks(registry, version);
         int startX = chunk.x() * SubChunk.SIZE;
         int startZ = chunk.z() * SubChunk.SIZE;
-        if (version == OverworldGenerator.Version.FORESTS) {
-            new Forest(chunk, registry, seed, seaLevel, features).generate();
+        if (version.usesForests()) {
+            new Forest(chunk, registry, seed, seaLevel, features, version).generate();
         } else {
             int endX = startX + SubChunk.SIZE - 1;
             int endZ = startZ + SubChunk.SIZE - 1;
@@ -72,6 +73,7 @@ final class OverworldSurface {
         }
         for (int x = 0; x < SubChunk.SIZE; x++) {
             for (int z = 0; z < SubChunk.SIZE; z++) {
+                if (cliffs != null && cliffs[x][z]) continue;
                 if (features != null && features.occupied(startX + x, startZ + z)) continue;
                 int y = heights[x][z] + 1;
                 if (version.usesRidges()
@@ -146,7 +148,7 @@ final class OverworldSurface {
         if (natural && y >= seaLevel + 57) return false;
         int biome = landscape ? sample(x, z).biome() : biome(seed, x, z, y, seaLevel);
         if (biome == DESERT && plantRoll(x, z) < 4 || biome == BAMBOO_JUNGLE && plantRoll(x, z) < 8) return false;
-        if (version == OverworldGenerator.Version.FORESTS) return true; // Forest reserves the actual spawn.
+        if (version.usesForests()) return true; // Forest reserves the actual spawn.
         int reach = canopyReach();
         for (int gx = treeCell(x - reach); gx <= treeCell(x + reach); gx++) {
             for (int gz = treeCell(z - reach); gz <= treeCell(z + reach); gz++) {

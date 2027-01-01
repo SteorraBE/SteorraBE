@@ -20,7 +20,7 @@ class ForestTest {
             int quadrants = 0, horizontal = 0, trunk = 0, tallest = 0;
             for (int cx = -1; cx <= 0; cx++) for (int cz = -1; cz <= 0; cz++) {
                 Chunk chunk = Chunk.overworld(cx, cz, air, 1);
-                new Forest(chunk, blocks, 45, 63, null).grow(form, -1, 80, -1);
+                new Forest(chunk, blocks, 45, 63, null, OverworldGenerator.Version.FORESTS).grow(form, -1, 80, -1);
                 int leaves = 0;
                 for (int x = 0; x < 16; x++) for (int z = 0; z < 16; z++) {
                     for (int y = 74; y < 115; y++) {
@@ -53,7 +53,7 @@ class ForestTest {
         // Hanging propagules are probabilistic. Sample several mangrove crowns.
         for (int seed = 0; seed < 16; seed++) {
             Chunk chunk = Chunk.overworld(0, 0, air, 1);
-            new Forest(chunk, blocks, seed, 63, null).grow(Forest.Form.MANGROVE, 8, 80, 8);
+            new Forest(chunk, blocks, seed, 63, null, OverworldGenerator.Version.FORESTS).grow(Forest.Form.MANGROVE, 8, 80, 8);
             for (int x = 0; x < 16; x++) for (int z = 0; z < 16; z++) for (int y = 81; y < 96; y++) {
                 var state = chunk.blockState(x, y, z, blocks);
                 if (!state.identifier().equals("minecraft:mangrove_propagule")) continue;

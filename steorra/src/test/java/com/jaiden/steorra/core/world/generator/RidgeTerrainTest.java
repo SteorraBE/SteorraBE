@@ -6,6 +6,8 @@ import com.jaiden.steorra.api.world.chunk.Chunk;
 import com.jaiden.steorra.api.world.generator.GenerationContext;
 import com.jaiden.steorra.core.network.bedrock.registry.BedrockVanillaBlockData;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 
 import java.util.HashSet;
 
@@ -14,7 +16,9 @@ import static org.junit.jupiter.api.Assertions.*;
 class RidgeTerrainTest {
     private static final OverworldGenerator.Version VERSION = OverworldGenerator.Version.RIDGES;
 
-    @Test void reachesEverySurfaceBiomeAndBothElevationExtremes() throws Exception {
+    @ParameterizedTest
+    @EnumSource(value = OverworldGenerator.Version.class, names = {"RIDGES", "CONTINENTS"})
+    void reachesEverySurfaceBiomeAndBothElevationExtremes(OverworldGenerator.Version version) throws Exception {
         var missing = new HashSet<Integer>();
         for (var field : VanillaBiomeIds.class.getFields()) missing.add(field.getInt(null));
         missing.removeAll(java.util.List.of(VanillaBiomeIds.NETHER, VanillaBiomeIds.END,
@@ -22,28 +26,30 @@ class RidgeTerrainTest {
         int highest = -64, lowest = 319;
         for (long seed : new long[]{0, 42, -92482153L}) {
             for (int x = -8192; x < 8192; x += 64) for (int z = -8192; z < 8192; z += 64) {
-                var column = Landscape.sample(seed, x, z, 63, -64, 319, VERSION);
+                var column = Landscape.sample(seed, x, z, 63, -64, 319, version);
                 missing.remove(column.biome());
                 highest = Math.max(highest, column.height());
                 lowest = Math.min(lowest, column.height());
             }
         }
-        System.out.println("Ridges elevation range " + lowest + " through " + highest);
+        System.out.println(version + " elevation range " + lowest + " through " + highest);
         assertTrue(missing.isEmpty(), missing.toString());
         assertTrue(highest > 185 && lowest < 30);
     }
 
-    @Test void chunkEdgesHaveComparableSlopesToTheirImmediateNeighbors() {
+    @ParameterizedTest
+    @EnumSource(value = OverworldGenerator.Version.class, names = {"RIDGES", "CONTINENTS"})
+    void chunkEdgesHaveComparableSlopesToTheirImmediateNeighbors(OverworldGenerator.Version version) {
         long edge = 0, adjacent = 0;
         for (long seed : new long[]{0, 42, -92482153L}) {
             for (int i = -4096; i < 4096; i++) {
                 int boundary = i * 16;
                 int cross = i * 37;
                 for (boolean alongX : new boolean[]{false, true}) {
-                    int previous = height(seed, boundary - 2, cross, alongX);
-                    int left = height(seed, boundary - 1, cross, alongX);
-                    int right = height(seed, boundary, cross, alongX);
-                    int next = height(seed, boundary + 1, cross, alongX);
+                    int previous = height(version, seed, boundary - 2, cross, alongX);
+                    int left = height(version, seed, boundary - 1, cross, alongX);
+                    int right = height(version, seed, boundary, cross, alongX);
+                    int next = height(version, seed, boundary + 1, cross, alongX);
                     edge += Math.abs(left - right);
                     adjacent += Math.abs(left - previous) + Math.abs(next - right);
                 }
@@ -53,8 +59,42 @@ class RidgeTerrainTest {
         assertEquals(1.0, 2.0 * edge / adjacent, .10);
     }
 
-    private static int height(long seed, int axis, int cross, boolean alongX) {
-        return Landscape.sample(seed, alongX ? axis : cross, alongX ? cross : axis, 63, -64, 319, VERSION).height();
+    private static int height(OverworldGenerator.Version version, long seed, int axis, int cross, boolean alongX) {
+        return Landscape.sample(seed, alongX ? axis : cross, alongX ? cross : axis, 63, -64, 319, version).height();
+    }
+
+    @Test void continentalCliffUsesRockOnBothSidesOfNegativeChunkBoundary() throws Exception {
+        var blocks = BedrockVanillaBlockData.load().blockStates();
+        var generator = new OverworldGenerator(63, OverworldGenerator.Version.CONTINENTS);
+        var context = new GenerationContext(WorldSettings.overworld("continents", 45, 1,
+                generator.spawnNear(45, 0, 0)), blocks);
+        int air = blocks.stateId(blocks.type("minecraft:air").defaultState());
+        for (int x : new int[]{-48, -49}) {
+            var column = ContinentalTerrain.sample(45, x, 80, 63, -64, 319);
+            assertEquals(VanillaBiomeIds.MEADOW, column.biome());
+            var chunk = Chunk.overworld(x >> 4, 5, air, 1);
+            generator.generate(context, chunk);
+            String top = chunk.blockState(x & 15, column.height(), 0, blocks).identifier();
+            assertTrue(top.equals("minecraft:stone") || top.equals("minecraft:gravel"), top);
+            assertEquals(air, chunk.blockStateId(x & 15, column.height() + 1, 0));
+        }
+    }
+
+    @Test void continentalValleysSeparateRiversFromPeaks() {
+        int rivers = 0, peaks = 0, overhangs = 0, samples = 0;
+        for (int x = -4096; x < 4096; x += 32) for (int z = -4096; z < 4096; z += 32) {
+            var column = ContinentalTerrain.sample(45, x, z, 63, -64, 319);
+            if (column.biome() == VanillaBiomeIds.RIVER || column.biome() == VanillaBiomeIds.FROZEN_RIVER) {
+                assertTrue(column.height() < 63);
+                rivers++;
+            }
+            if (column.height() >= 130) peaks++;
+            if (column.gaps() != 0) overhangs++;
+            samples++;
+        }
+        assertTrue(rivers > samples * .03 && rivers < samples * .11);
+        assertTrue(peaks > samples * .01);
+        assertTrue(overhangs > 0);
     }
 
     @Test void bedrockTapersAndDeepRockTransitionsAcrossZero() throws Exception {
