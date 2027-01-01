@@ -6,7 +6,7 @@ import com.jaiden.steorra.api.block.BlockStateRegistry;
 import java.util.Objects;
 import java.util.function.Supplier;
 
-public final class Chunk {
+public final class Chunk implements com.jaiden.steorra.core.network.bedrock.world.ChunkView {
     public static final int OVERWORLD_MIN_Y = -64;
     public static final int OVERWORLD_HEIGHT = 384;
 

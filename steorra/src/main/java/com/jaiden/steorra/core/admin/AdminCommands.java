@@ -12,7 +12,7 @@ public final class AdminCommands {
 
     public AdminCommands(Server server) {
         this.server = server;
-        rules = server.networkPolicy().access();
+        rules = server.accessRules();
     }
 
     public void register() {

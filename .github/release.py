@@ -16,7 +16,7 @@ POM = SERVER / "pom.xml"
 STARTER = ROOT / "plugin-starter/pom.xml"
 CONFIG = ROOT / "version.properties"
 JAVA = SERVER / "src/main/java/com/jaiden/steorra"
-NETWORK = ROOT.parent / "Network"
+NETWORK_PIN = ROOT / ".github/network.sha"
 NUMBER = r"(?:0|[1-9][0-9]*)"
 BASE = rf"{NUMBER}\.{NUMBER}\.{NUMBER}"
 
@@ -129,7 +129,9 @@ def package(version):
         bundle.write(jar, "Steorra.jar")
         for file in (SERVER / "start.bat", SERVER / "SteorraLauncher.java", ROOT / "LICENSE"):
             bundle.write(file, file.name)
-    protocol = (NETWORK / "bedrock/BedrockProtocol.java").read_text()
+    protocol = subprocess.check_output(
+        ["javap", "-constants", "-classpath", str(jar),
+         "com.jaiden.steorra.core.network.bedrock.BedrockProtocol"], text=True)
     info = {key.lower(): attrs["Steorra-" + key] for key in ("Build", "Commit", "Network", "Channel")}
     info.update(version=version, api=api, minecraft=re.search(r'MINECRAFT_VERSION = "([^"]+)"', protocol)[1],
                 protocol=int(re.search(r"PROTOCOL_VERSION = (\d+)", protocol)[1]))
@@ -179,11 +181,12 @@ def main():
         return sync(next_target + "-dev.1", api)
     version, previous = plan(target, args.kind, args.number, git("tag", "--list", "v*").splitlines())
     channel = args.kind if args.kind in ("development", "beta") else "stable"
-    if not (NETWORK / ".git").exists() or not (NETWORK / "bedrock/BedrockProtocol.java").is_file():
-        raise ValueError(f"Clone SteorraBE/Network into {NETWORK} before preparing a release")
+    revision = NETWORK_PIN.read_text().strip()
+    if not re.fullmatch("[0-9a-f]{40}", revision):
+        raise ValueError("Invalid Network revision")
     values = dict(version=version, previous=previous, channel=channel, build=args.number,
                   commit=git("rev-parse", "--short=12", "HEAD"),
-                  network=git("-C", str(NETWORK), "rev-parse", "HEAD"))
+                  network=revision)
     print(json.dumps(values))
     if args.prepare:
         sync(version, api, values)

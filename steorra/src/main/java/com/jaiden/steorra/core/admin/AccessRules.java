@@ -11,6 +11,23 @@ public final class AccessRules {
     private volatile Properties entries = new Properties();
     private Path file;
 
+    public static AccessRules from(Map<?, ?> config) {
+        Object enabled = config.get("whitelist-enabled");
+        if (config.containsKey("whitelist-enabled") && !(enabled instanceof Boolean))
+            throw new IllegalArgumentException("whitelist-enabled must be true or false");
+        Set<String> allowed = new HashSet<>();
+        if (config.containsKey("whitelist")) {
+            if (!(config.get("whitelist") instanceof List<?> entries))
+                throw new IllegalArgumentException("whitelist must be a list of names or xuid: identifiers");
+            for (Object entry : entries) {
+                if (!(entry instanceof String s) || s.isBlank())
+                    throw new IllegalArgumentException("Invalid whitelist entry");
+                allowed.add(s.strip().toLowerCase(Locale.ROOT));
+            }
+        }
+        return new AccessRules(Boolean.TRUE.equals(enabled), allowed);
+    }
+
     public AccessRules(boolean enabled, Set<String> allowed) {
         initial = enabled;
         defaults = Set.copyOf(allowed);

@@ -7,7 +7,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 
-public final class SubChunk {
+public final class SubChunk implements com.jaiden.steorra.core.network.bedrock.world.ChunkView.Section {
     public static final int SIZE = 16;
     public static final int BLOCK_COUNT = SIZE * SIZE * SIZE;
 

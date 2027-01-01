@@ -1,6 +1,6 @@
 package com.jaiden.steorra.core.player;
 
-public record PlayerHunger(int food, float saturation, float exhaustion) {
+public record PlayerHunger(int food, float saturation, float exhaustion) implements com.jaiden.steorra.core.network.bedrock.packet.PlayerAttributesPacket.Hunger {
     public static final int MAX_FOOD = 20;
     public static final PlayerHunger FULL = new PlayerHunger(MAX_FOOD, 5, 0);
 

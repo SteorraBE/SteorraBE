@@ -7,7 +7,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-public final class PaletteStorage {
+public final class PaletteStorage implements com.jaiden.steorra.core.network.bedrock.world.ChunkView.Storage {
     private final int size;
     private final List<Integer> palette = new ArrayList<>();
     private final Map<Integer, Integer> paletteIndexes = new HashMap<>();

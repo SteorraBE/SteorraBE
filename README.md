@@ -12,13 +12,16 @@ Plugins run inside the server JVM with the same file and network access as the s
 
 ## Build from source
 
-Install JDK 21 and Git. Use Git Bash or a POSIX shell to clone both repositories into the same parent directory. If you already have either checkout, skip its clone command.
+Install JDK 21 and Git. Install the pinned Network Maven artifacts once per revision.
+This example uses adjacent clones for convenience. After installation, the server
+build only needs the local Maven repository. Use Git Bash or a POSIX shell.
 
 ```sh
 git clone https://github.com/SteorraBE/Network.git Network
-git clone https://github.com/SteorraBE/SteorraBE.git SteorraBE
+git clone -b rewrite/v2 https://github.com/SteorraBE/SteorraBE.git SteorraBE
 cd SteorraBE
 git -C ../Network checkout --detach "$(cat .github/network.sha)"
+sh mvnw -f ../Network/pom.xml clean install
 ```
 
 Run `mvnw.cmd package` on Windows or `sh mvnw package` on Linux and macOS. The server JAR is built in `steorra/target`. On Windows, launch it with [start.bat](steorra/start.bat) and keep [SteorraLauncher.java](steorra/SteorraLauncher.java) beside it. For a packaged installation, extract the entire Windows ZIP.
@@ -75,11 +78,23 @@ The converter skips players, mobs, inventories and block entity data. Choose rep
 
 ## Networking changes
 
-Edit networking code in the sibling [Network repository](https://github.com/SteorraBE/Network). Maven compiles those files directly, including local edits. Bedrock palettes and item data live in the [server resources](steorra/src/main/resources/bedrock).
+SteorraBE depends on `com.jaiden.steorra:steorra-network` and its test fixtures.
+CI installs the revision in [.github/network.sha](.github/network.sha). After editing
+Network, reinstall it and update the pin once that revision is available. The
+`network.version` property in [steorra/pom.xml](steorra/pom.xml) selects the artifact.
+For Windows use `mvnw.cmd -f ../Network/pom.xml clean install`.
 
-The test, Qodana and release workflows use the full Network commit in [.github/network.sha](.github/network.sha). Push that Network commit before pushing the corresponding server change. In PowerShell, check out the pinned version from SteorraBE with `git -C ../Network checkout --detach (Get-Content .github/network.sha)`. Local Maven builds use the sibling working tree, including edits.
+The default build includes RakNet and has no Cloudburst or native WebRTC dependency.
+For NetherNet, install the separate provider with
+`sh mvnw -f ../Network/nethernet/pom.xml clean install`, build the server with
+`sh mvnw -Pnethernet clean package` and set `nethernet.enabled` to `true` in
+`steorra.yml`. This profile includes Cloudburst. Existing configurations that
+request NetherNet without a provider log a warning and continue with RakNet.
 
-When migrating from the old submodule, preserve any local work in the sibling repository and move the old checkout out of `steorra/src/main/java/com/jaiden/steorra/core/network` to avoid compiling duplicate classes.
+The server owns the gameplay session, commands, access rules, player/world adapters,
+palette loading and pack construction. Wire codecs and transport changes belong in
+[Network](https://github.com/SteorraBE/Network). Protocol data remains under
+[server resources](steorra/src/main/resources/bedrock).
 
 ## Related repositories
 

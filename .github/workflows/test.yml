@@ -2,9 +2,9 @@ name: Tests
 
 on:
   push:
-    branches: [main]
+    branches: [main, rewrite/v2]
   pull_request:
-    branches: [main]
+    branches: [main, rewrite/v2]
   workflow_dispatch:
 
 permissions:
@@ -50,13 +50,17 @@ jobs:
           distribution: temurin
           java-version: '21'
           cache: maven
+      - name: Install pinned Network artifact
+        working-directory: Network
+        run: mvn -B -ntp clean install -DskipTests
       - name: Build and run unit tests (Linux)
         if: runner.os != 'Windows'
         run: sh mvnw -B clean package
       - name: Build and run unit tests (Windows)
         if: runner.os == 'Windows'
         run: .\mvnw.cmd -B clean package
-      - name: Analyze server and Network
+      - run: python .github/check_network.py
+      - name: Analyze server
         if: runner.os == 'Linux'
         run: |
           sh mvnw -B -ntp -f steorra/pom.xml generate-sources checkstyle:checkstyle spotbugs:spotbugs

@@ -15,7 +15,8 @@ network:
   connections-per-ip-minute: 30
   protocol: 2259
 nethernet:
-  enabled: true
+  # Requires the optional -Pnethernet build.
+  enabled: false
   webrtc-port: 19133
   advertised-address: ""
 combat:

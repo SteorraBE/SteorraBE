@@ -32,7 +32,6 @@ jobs:
     outputs:
       version: ${{ steps.version.outputs.version }}
       channel: ${{ steps.version.outputs.channel }}
-      network: ${{ steps.version.outputs.network }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -58,6 +57,9 @@ jobs:
           distribution: temurin
           java-version: '21'
           cache: maven
+      - name: Install pinned Network artifact
+        working-directory: Network
+        run: mvn -B -ntp clean install -DskipTests
       - name: Check release rules
         run: python3 .github/test_release.py
       - name: Prepare version
@@ -71,13 +73,14 @@ jobs:
           PREVIOUS: ${{ steps.version.outputs.previous }}
         run: |
           sh mvnw -B clean package
+          python3 .github/check_network.py
           python3 .github/release.py --package "$VERSION"
           python3 steorra/tools/package-plugin-kit.py --release
           python3 .github/changelog.py --previous "$PREVIOUS" > steorra/release/CHANGELOG.md
           python3 .github/release.py --checksums
           (cd steorra/release && sha256sum -c SHA256SUMS)
           cat steorra/release/CHANGELOG.md >> "$GITHUB_STEP_SUMMARY"
-      - name: Analyze server and Network
+      - name: Analyze server
         if: runner.os == 'Linux'
         run: |
           sh mvnw -B -ntp -f steorra/pom.xml generate-sources checkstyle:checkstyle spotbugs:spotbugs
@@ -115,12 +118,6 @@ jobs:
         with:
           fetch-depth: 0
           path: SteorraBE
-      - uses: actions/checkout@v7
-        with:
-          repository: SteorraBE/Network
-          path: Network
-          ref: ${{ needs.build.outputs.network }}
-          persist-credentials: false
       - uses: actions/setup-java@v6
         with:
           distribution: temurin
@@ -162,7 +159,7 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
         run: |
           OWNER="${GITHUB_REPOSITORY_OWNER,,}"
-          sh mvnw -B -N org.apache.maven.plugins:maven-deploy-plugin:3.1.4:deploy-file \
+          sh mvnw -B -N org.apache.maven.plugins:maven-deploy-plugin:3.2.0:deploy-file \
             -DrepositoryId=steorra-github -Durl="https://maven.pkg.github.com/$OWNER/${GITHUB_REPOSITORY#*/}" \
             -DgroupId=com.jaiden.steorra -DartifactId=steorra -Dversion="$VERSION" -Dpackaging=jar \
             -Dfile="steorra/release/steorra-$VERSION.jar"

@@ -32,6 +32,13 @@ jobs:
           path: Network
           ref: ${{ steps.network_pin.outputs.sha }}
           persist-credentials: false
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Install pinned Network artifact
+        working-directory: Network
+        run: mvn -B -ntp clean install -DskipTests
       - name: 'Qodana Scan'
         uses: JetBrains/qodana-action@v2026.3
         env:

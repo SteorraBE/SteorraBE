@@ -25,14 +25,19 @@ import com.jaiden.steorra.api.world.World;
 import com.jaiden.steorra.api.world.WorldManager;
 import com.jaiden.steorra.api.world.WorldSettings;
 import com.jaiden.steorra.api.world.generator.WorldGenerator;
-import com.jaiden.steorra.core.network.RakNetPacketHandler;
+import com.jaiden.steorra.core.network.RakNetServer;
+import com.jaiden.steorra.core.network.NetworkHost;
+import com.jaiden.steorra.core.network.bedrock.BedrockSession;
+import com.jaiden.steorra.core.network.bedrock.BedrockTransport;
+import com.jaiden.steorra.core.network.bedrock.auth.BedrockIdentity;
+import com.jaiden.steorra.core.admin.AccessRules;
 import com.jaiden.steorra.core.network.NetworkPolicy;
 import com.jaiden.steorra.core.network.bedrock.packet.SkinPolicy;
 import com.jaiden.steorra.core.network.bedrock.BedrockPlayerTracker;
 import com.jaiden.steorra.core.network.bedrock.registry.BedrockBlockRuntimeRegistry;
 import com.jaiden.steorra.core.network.bedrock.registry.BedrockVanillaBlockData;
 import com.jaiden.steorra.core.network.bedrock.world.BedrockChunkPreparation;
-import com.jaiden.steorra.core.network.nethernet.NetherNetServer;
+import com.jaiden.steorra.core.network.NetherNetProvider;
 import com.jaiden.steorra.core.player.PlayerManager;
 import com.jaiden.steorra.core.world.ChunkStorageException;
 import com.jaiden.steorra.core.world.DiskWorldProvider;
@@ -44,14 +49,6 @@ import com.jaiden.steorra.core.world.generator.FlatWorldGenerator;
 import com.jaiden.steorra.core.world.generator.OverworldGenerator;
 import com.jaiden.steorra.core.world.generator.SurvivalFlatWorldGenerator;
 import com.jaiden.steorra.core.world.generator.VoidWorldGenerator;
-import io.netty.bootstrap.Bootstrap;
-import io.netty.channel.Channel;
-import io.netty.channel.ChannelFuture;
-import io.netty.channel.ChannelOption;
-import io.netty.channel.EventLoopGroup;
-import io.netty.channel.MultiThreadIoEventLoopGroup;
-import io.netty.channel.nio.NioIoHandler;
-import io.netty.channel.socket.nio.NioDatagramChannel;
 import org.yaml.snakeyaml.Yaml;
 
 import java.io.File;
@@ -180,12 +177,24 @@ public class Server {
     private final BedrockPlayerTracker bedrockPlayers = new BedrockPlayerTracker();
     private com.jaiden.steorra.core.network.bedrock.NativeItemPack nativeItemPack;
 
-    private EventLoopGroup nettyGroup;
-    private Channel rakNetChannel;
+    private RakNetServer rakNetServer;
     private volatile int rakNetPort = 19132;
-    private NetworkPolicy networkPolicy = new NetworkPolicy(Map.of());
-    private NetherNetServer netherNetServer;
-    private boolean netherNetEnabled = true;
+    private AccessRules access = AccessRules.from(Map.of());
+    public AccessRules accessRules() { return access; }
+
+    private final NetworkHost networkHost = new NetworkHost() {
+        @Override public BedrockSession open(BedrockTransport transport, NetworkPolicy policy) {
+            return new BedrockSession(transport, policy);
+        }
+        @Override public String denial(BedrockIdentity identity) { return access.denial(identity); }
+        @Override public String name() { return "Steorra " + VERSION; }
+        @Override public int online(int connected) { return playerManager.onlineCount(); }
+        @Override public void startSection(String name) { TimingsProfiler.startSection(name); }
+        @Override public void endSection(String name) { TimingsProfiler.endSection(name); }
+    };
+    private NetworkPolicy networkPolicy = new NetworkPolicy(Map.of(), networkHost);
+    private NetherNetProvider.Listener netherNetServer;
+    private boolean netherNetEnabled;
     private int netherNetSignalingPort = 19132;
     private int netherNetWebRtcPort = 19133;
     private String netherNetAdvertisedAddress = "";
@@ -206,17 +215,16 @@ public class Server {
             console.banner();
             log.detail("[INFO] " + BuildInfo.summary());
             logConfiguration();
-            var rakNet = CompletableFuture.supplyAsync(this::prepareRakNet, loader);
             var netherNet = CompletableFuture.supplyAsync(this::prepareNetherNet, loader);
             backups = new ServerBackup(Path.of("."), admin.keep(), admin.backupMinutes());
             if (guard.crashed()) logWarn("Unclean shutdown detected. Checking interrupted player saves and loading committed regions.");
             PlayerDataStore.prepare(Path.of("playerdata"), guard.crashed(), admin.migratePlayers());
-            networkPolicy.access().open(Path.of("data", "access.properties"));
+            access.open(Path.of("data", "access.properties"));
             SkinPolicy.initialize();
             initModules(palette.join());
             initWorld();
             initAPI();
-            initRakNetServer(rakNet.join());
+            initRakNetServer();
             initNetherNetServer(netherNet.join());
             networkStarted = true;
         } catch (IOException e) {
@@ -224,10 +232,10 @@ public class Server {
         } finally {
             if (!networkStarted) closeNetwork();
         }
-        console.row("Access", (networkPolicy.access().enabled() ? "Whitelist on" : "Whitelist off")
+        console.row("Access", (access.enabled() ? "Whitelist on" : "Whitelist off")
                 + "  /  PvP " + (pvpEnabled ? "on" : "off") + "  /  "
                 + (worldGameMode == null ? "Saved mode" : worldGameMode == 1 ? "Creative" : "Survival"));
-        if (networkPolicy.access().enabled() && networkPolicy.access().list("allow.").isEmpty())
+        if (access.enabled() && access.list("allow.").isEmpty())
             logInfo("Allow a player from the console with whitelist add xuid:<number>");
         console.row("RakNet", "active  /  UDP " + rakNetPort + "  /  " + networkPolicy.maxPlayers() + " slots");
         String netherNetStatus = netherNetServer == null ? "unavailable" : "active";
@@ -281,7 +289,10 @@ public class Server {
             if (config.containsKey("administration")) admin = AdminConfig.read(config.get("administration"));
             if (config.containsKey("network") && !(config.get("network") instanceof Map<?, ?>))
                 throw new IllegalArgumentException("network must be a mapping");
-            if (config.get("network") instanceof Map<?, ?> network) networkPolicy = new NetworkPolicy(network);
+            if (config.get("network") instanceof Map<?, ?> network) {
+                access = AccessRules.from(network);
+                networkPolicy = new NetworkPolicy(network, networkHost);
+            }
             debugMode = booleanValue(config.get("debugMode"), false);
             timingsViewerUrl = PasteUploader.viewerBase(stringValue(config.get("timings-viewer-url"), PasteUploader.DEFAULT_VIEWER));
             if (config.get("combat") instanceof Map<?, ?> combat) combatSettings = CombatSettings.read(combat);
@@ -289,7 +300,7 @@ public class Server {
             if (rakNetPort < 1 || rakNetPort > 65535) throw new IllegalArgumentException("Invalid raknet-port");
             netherNetSignalingPort = rakNetPort;
             if (config.get("nethernet") instanceof Map<?, ?> netherNet) {
-                netherNetEnabled = booleanValue(netherNet.get("enabled"), true);
+                netherNetEnabled = booleanValue(netherNet.get("enabled"), false);
                 netherNetSignalingPort = intValue(netherNet.get("signaling-port"), rakNetPort);
                 netherNetWebRtcPort = intValue(netherNet.get("webrtc-port"), 19133);
                 netherNetAdvertisedAddress = stringValue(netherNet.get("advertised-address"), "");
@@ -622,18 +633,9 @@ public class Server {
         }
     }
 
-    private Bootstrap prepareRakNet() {
-        nettyGroup = new MultiThreadIoEventLoopGroup(1, NioIoHandler.newFactory());
-        return new Bootstrap().group(nettyGroup)
-                .channel(NioDatagramChannel.class)
-                .option(ChannelOption.SO_BROADCAST, true)
-                .handler(new RakNetPacketHandler());
-    }
-
-    private void initRakNetServer(Bootstrap bootstrap) {
+    private void initRakNetServer() {
         try {
-            ChannelFuture future = bootstrap.bind(rakNetPort).sync();
-            rakNetChannel = future.channel();
+            rakNetServer = new RakNetServer(rakNetPort, networkPolicy);
             logInfo("RakNet server listening on port " + rakNetPort);
         } catch (InterruptedException exception) {
             Thread.currentThread().interrupt();
@@ -795,7 +797,7 @@ public class Server {
         }
     }
 
-    private NetherNetServer.Prepared prepareNetherNet() {
+    private NetherNetProvider.Prepared prepareNetherNet() {
         if (!netherNetEnabled) return null;
         if (netherNetSignalingPort < 1 || netherNetSignalingPort > 65535
                 || netherNetWebRtcPort < 1 || netherNetWebRtcPort > 65535 || netherNetWebRtcPort == rakNetPort) {
@@ -803,19 +805,24 @@ public class Server {
             return null;
         }
         try {
-            return new NetherNetServer.Prepared(Path.of("data", "nethernet", "identity.pem"));
+            var provider = java.util.ServiceLoader.load(NetherNetProvider.class).findFirst();
+            if (provider.isEmpty()) {
+                logWarn("NetherNet requested but provider is absent. Build with -Pnethernet to enable it.");
+                return null;
+            }
+            return provider.get().prepare(Path.of("data", "nethernet", "identity.pem"));
         } catch (Exception | LinkageError exception) {
             logWarn("NetherNet could not start: " + exception);
             return null;
         }
     }
 
-    private void initNetherNetServer(NetherNetServer.Prepared prepared) {
+    private void initNetherNetServer(NetherNetProvider.Prepared prepared) {
         if (prepared == null) return;
         try {
-            netherNetServer = new NetherNetServer(prepared, netherNetSignalingPort, netherNetWebRtcPort,
+            netherNetServer = prepared.bind(netherNetSignalingPort, netherNetWebRtcPort,
                     netherNetAdvertisedAddress,
-                    "Steorra " + VERSION, worldName, networkPolicy.maxPlayers(), playerManager::onlineCount);
+                    worldName, playerManager::onlineCount, networkPolicy);
             logInfo("NetherNet listening on TCP " + netherNetSignalingPort + " and UDP " + netherNetWebRtcPort);
         } catch (Exception | LinkageError exception) {
             logWarn("NetherNet could not start: " + exception);
@@ -843,9 +850,7 @@ public class Server {
 
     private void closeNetwork() {
         if (netherNetServer != null) cleanup(netherNetServer::close);
-        if (rakNetChannel != null) cleanup(() -> rakNetChannel.close().syncUninterruptibly());
-        if (nettyGroup != null)
-            cleanup(() -> nettyGroup.shutdownGracefully(0, 5, java.util.concurrent.TimeUnit.SECONDS).syncUninterruptibly());
+        if (rakNetServer != null) cleanup(rakNetServer::close);
     }
 
     private void shutdown() {
