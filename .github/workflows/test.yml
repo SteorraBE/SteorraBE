@@ -83,6 +83,7 @@ jobs:
         if: runner.os == 'Linux'
         env:
           STEORRA_TEST_NETHERNET: '1'
+          STEORRA_TEST_OVERWORLD: '1'
         run: |
           sh mvnw -B -ntp -f ../Network/nethernet/pom.xml clean install -Dsteorra.soak=true
           sh mvnw -B -ntp -Pnethernet -DskipTests package

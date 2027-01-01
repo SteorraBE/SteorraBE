@@ -56,7 +56,24 @@ Use the [extension starter](extension-starter) with Java 21 and the
 
 In the `world` section of `steorra.yml`, set `name` to an unused world name, set `generator` to `overworld` and choose a numeric `seed`. Restart the server. The default preset is still `flat`.
 
-New Overworlds generate 43 surface and ocean biomes. Temperature, rainfall, elevation and distance from the coast influence where you find cherry groves, bamboo jungles, badlands, mushroom islands and frozen rivers. Look for ponds with lily pads, fallen logs, boulders, flower patches and snow on the treetops. Below ground, winding passages, caverns and ravines connect to local aquifers, lush caves and dripstone caves. The terrain generator uses 3D density noise in highlands to shape cliffs, overhangs and natural arches. Villages, desert temples, shipwrecks, mineshafts, strongholds and ancient cities each have a loot chest. These are original, simplified layouts. Structures generate without residents. Stronghold portal frames start empty. This is Steorra's own generator. The same seed produces different terrain in vanilla Bedrock. Existing worlds keep their saved terrain version so newly explored chunks match the surrounding map.
+New Overworlds use `steorra-terrain-14`. Existing worlds retain their saved generator when you explore new chunks. Steorra uses its own terrain algorithms. Expect different terrain at the same seed and coordinates in vanilla Bedrock.
+
+The generator selects among 43 surface and ocean biomes. Erosion, climate and distance from the coast shape mountain ridges, river valleys, wetlands and dunes. Badlands expose colored terracotta bands, and frozen oceans can contain icebergs. The highlands also have cliffs, overhangs and arches.
+
+Underground, caves and ravines connect to local aquifers, lush caves and dripstone caves. Stone gradually gives way to deepslate above Y 0. Ore veins can cross chunk boundaries. Elevation affects ore distribution, with extra gold in badlands and emeralds in mountain biomes.
+
+Villages, desert temples, shipwrecks, mineshafts, strongholds and ancient cities have simplified layouts with a loot chest. Structures generate without residents. Stronghold portal frames start empty.
+
+### Compare a saved area
+
+Run [TerrainCompare](tools/TerrainCompare.java) with Java 21 from the repository root. Use a copy of a saved Steorra world or a converted reference world containing `regions/` or `chunks/`. The arguments are the world directory, numeric seed, minimum chunk X and Z, width and depth in chunks. This example checks four chunks around the origin at sea level 63.
+
+```powershell
+$version = (Get-Content steorra/target/steorra-version.txt).Trim()
+java -cp "steorra/target/steorra-$version.jar" tools/TerrainCompare.java ./reference 42 -1 -1 2 2
+```
+
+The tool generates profile 14 in memory and reports per-chunk differences as CSV. It compares all block layers and biome IDs and measures the height of the highest non-air block, including water and foliage. Missing chunks or differences cause a nonzero exit. Conversion can change block states or discard biome information. Check what the importer preserved before interpreting the results as evidence of vanilla parity.
 
 ## Nether and End travel
 

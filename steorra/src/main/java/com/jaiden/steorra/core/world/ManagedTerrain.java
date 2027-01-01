@@ -21,6 +21,7 @@ public record ManagedTerrain(String generator, int surfaceY, Long seed, Overworl
     private static final String CLIMATE_VERSION = "steorra-terrain-10";
     private static final String CAVERNS_VERSION = "steorra-terrain-11";
     private static final String DECORATED_VERSION = "steorra-terrain-12";
+    private static final String RIDGES_VERSION = "steorra-terrain-14";
     private static final String STRUCTURES_VERSION = "steorra-terrain-13";
     private static final String FILE_NAME = "terrain-profile.txt";
 
@@ -69,6 +70,7 @@ public record ManagedTerrain(String generator, int surfaceY, Long seed, Overworl
                     case BIOMES_VERSION -> OverworldGenerator.Version.BIOMES;
                     case LAVA_VERSION -> OverworldGenerator.Version.LAVA_POOLS;
                     case NATURAL_VERSION -> OverworldGenerator.Version.NATURAL;
+                    case RIDGES_VERSION -> OverworldGenerator.Version.RIDGES;
                     case STRUCTURES_VERSION -> OverworldGenerator.Version.STRUCTURES;
                     case DECORATED_VERSION -> OverworldGenerator.Version.DECORATED;
                     case CAVERNS_VERSION -> OverworldGenerator.Version.CAVERNS;
@@ -94,6 +96,7 @@ public record ManagedTerrain(String generator, int surfaceY, Long seed, Overworl
                 case BIOMES -> BIOMES_VERSION;
                 case LAVA_POOLS -> LAVA_VERSION;
                 case NATURAL -> NATURAL_VERSION;
+                case RIDGES -> RIDGES_VERSION;
                 case STRUCTURES -> STRUCTURES_VERSION;
                 case DECORATED -> DECORATED_VERSION;
                 case CAVERNS -> CAVERNS_VERSION;

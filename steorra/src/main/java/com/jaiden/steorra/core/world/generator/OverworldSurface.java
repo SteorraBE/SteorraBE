@@ -70,6 +70,8 @@ final class OverworldSurface {
             for (int z = 0; z < SubChunk.SIZE; z++) {
                 if (features != null && features.occupied(startX + x, startZ + z)) continue;
                 int y = heights[x][z] + 1;
+                if (version == OverworldGenerator.Version.RIDGES
+                        && (y <= seaLevel || y >= chunk.maxY())) continue;
                 if (version.usesCaverns() && chunk.blockStateId(x, y - 1, z) == chunk.airStateId()) continue;
                 int roll = plantRoll(startX + x, startZ + z);
                 if (features != null && features.groundCover(chunk, x, y, z, biomes[x][z], roll, blocks.flowers, blocks.grass)) continue;

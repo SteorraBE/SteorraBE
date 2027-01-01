@@ -32,13 +32,17 @@ final class OverworldUnderground {
         startZ = chunk.z() * SubChunk.SIZE;
     }
 
-    void generate(GenerationContext context, int seaLevel, boolean lavaPools, boolean frontier, Caverns caves) {
+    void generate(GenerationContext context, int seaLevel, boolean lavaPools, boolean frontier, Caverns caves, int[][] biomes) {
         if (frontier) carveCaves(context.seed() ^ 0x3a6e9eL, seaLevel - 10);
         carveCaves(context.seed(), seaLevel);
         if (caves != null) caves.carve();
         var registry = context.blockStates();
         if (lavaPools && chunk.minY() + 2 <= LAVA_LEVEL) {
             fillDeepCaves(registry.stateId(registry.type("minecraft:lava").defaultState()));
+        }
+        if (biomes != null) {
+            new RockLayers(context, chunk, stone, deepslate).generate(heights, biomes);
+            return;
         }
         var coal = ore(registry, "coal_ore", 0x32840319L, 7, -12, 112, 2.0, false);
         var iron = ore(registry, "iron_ore", 0x418BFFE5L, 6, -44, 72, 1.6, false);

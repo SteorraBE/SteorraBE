@@ -72,6 +72,9 @@ def main():
     if os.getenv("STEORRA_TEST_NETHERNET") == "1":
         config = config.replace("enabled: false", "enabled: true", 1)
         config = config.replace("webrtc-port: 19133", f"webrtc-port: {port - 1}")
+    overworld = os.getenv("STEORRA_TEST_OVERWORLD") == "1"
+    if overworld:
+        config = config.replace("generator: flat", "generator: overworld")
     (work / "steorra.yml").write_text(config)
     command = sys.argv[1:]
     if not command:
@@ -80,6 +83,14 @@ def main():
     run(command, work)
     if "last-start" not in (plugins / "Welcome/metadata.properties").read_text():
         raise RuntimeError("Extension storage was not flushed")
+    if overworld:
+        profile, = work.rglob("terrain-profile.txt")
+        saved = profile.read_text()
+        if saved.splitlines()[:2] != ["steorra-terrain-14", "overworld"]:
+            raise RuntimeError(f"Unexpected terrain profile {saved!r}")
+        run(command, work)
+        if profile.read_text() != saved:
+            raise RuntimeError("Overworld profile changed after restart")
     print("Smoke test passed")
 
 

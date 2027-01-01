@@ -17,6 +17,7 @@ final class SurfaceFeatures {
     private static final int MARGIN = JITTER + 5 + 3;
     private final int startX, startZ, sea, spawnX, spawnZ;
     private final long seed;
+    private final Version version;
     private final BlockStateRegistry blocks;
     private final List<Feature> features = new ArrayList<>();
     private final int[] snow = new int[4];
@@ -29,7 +30,8 @@ final class SurfaceFeatures {
         }
     }
 
-    SurfaceFeatures(GenerationContext context, Chunk chunk, int sea) {
+    SurfaceFeatures(GenerationContext context, Chunk chunk, int sea, Version version) {
+        this.version = version;
         this.sea = sea;
         seed = context.seed();
         startX = chunk.x() * 16;
@@ -57,7 +59,7 @@ final class SurfaceFeatures {
 
     private Landscape sample(int x, int z) {
         return Landscape.sample(seed, x, z, sea, Chunk.OVERWORLD_MIN_Y,
-                Chunk.OVERWORLD_MIN_Y + Chunk.OVERWORLD_HEIGHT - 1, Version.DECORATED);
+                Chunk.OVERWORLD_MIN_Y + Chunk.OVERWORLD_HEIGHT - 1, version);
     }
 
     private Feature choose(int x, int z, SplittableRandom random) {

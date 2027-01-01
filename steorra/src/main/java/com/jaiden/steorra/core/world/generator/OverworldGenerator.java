@@ -11,7 +11,7 @@ import com.jaiden.steorra.api.world.generator.WorldGenerator;
 
 public final class OverworldGenerator implements WorldGenerator {
     public enum Version {
-        SURFACE, CAVES, BIOMES, LAVA_POOLS, NATURAL, FRONTIER, LANDSCAPE, DENSITY, CLIMATE, CAVERNS, DECORATED, STRUCTURES;
+        SURFACE, CAVES, BIOMES, LAVA_POOLS, NATURAL, FRONTIER, LANDSCAPE, DENSITY, CLIMATE, CAVERNS, DECORATED, STRUCTURES, RIDGES;
 
         boolean usesLandscape() {
             return this == LANDSCAPE || usesDensity();
@@ -30,7 +30,11 @@ public final class OverworldGenerator implements WorldGenerator {
         }
 
         boolean usesDecorations() {
-            return this == DECORATED || this == STRUCTURES;
+            return this == DECORATED || usesStructures();
+        }
+
+        boolean usesStructures() {
+            return this == STRUCTURES || this == RIDGES;
         }
     }
 
@@ -52,8 +56,8 @@ public final class OverworldGenerator implements WorldGenerator {
     public OverworldGenerator(int seaLevel, Version version) {
         validateSeaLevel(seaLevel);
         this.seaLevel = seaLevel;
-        this.structures = version == Version.STRUCTURES ? new Structures() : null;
         this.version = java.util.Objects.requireNonNull(version, "version");
+        this.structures = version.usesStructures() ? new Structures(version) : null;
     }
 
     private boolean natural() {
@@ -185,10 +189,13 @@ public final class OverworldGenerator implements WorldGenerator {
         Caverns caves = version.usesCaverns() ? new Caverns(context, chunk, heights, seaLevel, stone, deepslate) : null;
         if (version != Version.SURFACE) {
             new OverworldUnderground(chunk, heights, stone, deepslate)
-                    .generate(context, seaLevel, version == Version.LAVA_POOLS || natural(), version == Version.FRONTIER || landscape, caves);
+                    .generate(context, seaLevel, version == Version.LAVA_POOLS || natural(),
+                            version == Version.FRONTIER || landscape, caves, version == Version.RIDGES ? biomes : null);
         }
+        if (version == Version.RIDGES)
+            new BiomeRelief(registry, seed, seaLevel).place(chunk, heights, biomes);
         SurfaceFeatures features = version.usesDecorations()
-                ? new SurfaceFeatures(context, chunk, seaLevel) : null;
+                ? new SurfaceFeatures(context, chunk, seaLevel, version) : null;
         if (features != null) features.place(chunk, heights);
         if (hasBiomes()) {
             new OverworldSurface(seed, seaLevel, (x, z) -> surfaceHeight(seed, x, z, chunk.minY(), chunk.maxY()),

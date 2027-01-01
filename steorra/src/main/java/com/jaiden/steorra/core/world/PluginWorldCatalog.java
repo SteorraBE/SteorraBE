@@ -67,7 +67,7 @@ final class PluginWorldCatalog {
     Version version(String name, UUID id) {
         Entry entry = find(name);
         if (entry != null) return entry.terrain();
-        return Files.exists(directory(id)) ? Version.FRONTIER : Version.STRUCTURES;
+        return Files.exists(directory(id)) ? Version.FRONTIER : Version.RIDGES;
     }
 
     void add(String owner, Definition definition) throws IOException {

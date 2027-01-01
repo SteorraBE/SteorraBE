@@ -11,6 +11,12 @@ import java.util.concurrent.atomic.AtomicReferenceArray;
 import static com.jaiden.steorra.api.world.VanillaBiomeIds.*;
 
 final class Structures {
+    private final OverworldGenerator.Version version;
+
+    Structures(OverworldGenerator.Version version) {
+        this.version = version;
+    }
+
     static final int GRID = 192;
 
     enum Kind {
@@ -45,7 +51,8 @@ final class Structures {
         int index = (x * 31 + z) & (regions.length() - 1);
         var region = regions.get(index);
         if (region == null || region.x != x || region.z != z || region.sea != sea || !region.settings.equals(settings)) {
-            region = new Region(settings, sea, x, z, locate(settings, sea, x, z, false), locate(settings, sea, x, z, true));
+            region = new Region(settings, sea, x, z, locate(settings, sea, x, z, false, version),
+                    locate(settings, sea, x, z, true, version));
             regions.set(index, region);
         }
         return region;
@@ -67,6 +74,11 @@ final class Structures {
     }
 
     static Site locate(WorldSettings settings, int sea, int gx, int gz, boolean underground) {
+        return locate(settings, sea, gx, gz, underground, OverworldGenerator.Version.STRUCTURES);
+    }
+
+    private static Site locate(WorldSettings settings, int sea, int gx, int gz, boolean underground,
+                               OverworldGenerator.Version version) {
         long seed = settings.seed();
         var random = new SplittableRandom(OverworldGenerator.coordinateSeed(
                 seed ^ (underground ? 0xAA32897L : 0xFA73C9L), gx, gz));
@@ -82,11 +94,11 @@ final class Structures {
                 default -> sea - random.nextInt(61, 83);
             };
             if (y < settings.minY() + 6 || y + 16 >= settings.minY() + settings.height()) return null;
-            if (kind == Kind.ANCIENT_CITY && sample(seed, x, z, sea).height() < sea + 12) return null;
+            if (kind == Kind.ANCIENT_CITY && sample(seed, x, z, sea, version).height() < sea + 12) return null;
             return new Site(kind, x, y, z);
         }
         if (Math.abs(x - settings.spawn().x()) <= 34 && Math.abs(z - settings.spawn().z()) <= 34) return null;
-        var center = sample(seed, x, z, sea);
+        var center = sample(seed, x, z, sea, version);
         int y = center.height();
         Kind kind = switch (center.biome()) {
             case DESERT -> Kind.TEMPLE;
@@ -100,7 +112,7 @@ final class Structures {
         if (wreck ? y > sea - 7 || y < sea - 17 : y < sea + 3) return null;
         int radius = kind == Kind.VILLAGE ? 16 : 10;
         for (int dx = -radius; dx <= radius; dx += 2) for (int dz = -radius; dz <= radius; dz += 2) {
-            var column = sample(seed, x + dx, z + dz, sea);
+            var column = sample(seed, x + dx, z + dz, sea, version);
             if (Math.abs(column.height() - y) > (wreck ? 4 : 3) || column.gaps() != 0) return null;
             if (!wreck && (column.height() <= sea || Caverns.openingDepth(seed, x + dx, z + dz, sea, column.height()) > 0))
                 return null;
@@ -108,8 +120,8 @@ final class Structures {
         return new Site(kind, x, y, z);
     }
 
-    private static Landscape sample(long seed, int x, int z, int sea) {
+    private static Landscape sample(long seed, int x, int z, int sea, OverworldGenerator.Version version) {
         return Landscape.sample(seed, x, z, sea, Chunk.OVERWORLD_MIN_Y,
-                Chunk.OVERWORLD_MIN_Y + Chunk.OVERWORLD_HEIGHT - 1, OverworldGenerator.Version.STRUCTURES);
+                Chunk.OVERWORLD_MIN_Y + Chunk.OVERWORLD_HEIGHT - 1, version);
     }
 }

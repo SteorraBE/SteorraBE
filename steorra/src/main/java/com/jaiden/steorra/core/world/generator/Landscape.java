@@ -6,6 +6,8 @@ import static com.jaiden.steorra.core.world.generator.OverworldGenerator.valueNo
 
 record Landscape(int height, int biome, boolean snowy, long gaps) {
     static Landscape sample(long seed, int x, int z, int sea, int minY, int maxY, OverworldGenerator.Version version) {
+        if (version == OverworldGenerator.Version.RIDGES)
+            return RidgeTerrain.sample(seed, x, z, sea, minY, maxY);
         double u = .8 * x + .6 * z + 42 * valueNoise(seed ^ 0x9123L, x, z, 117);
         double v = .8 * z - .6 * x + 42 * valueNoise(seed ^ 0x4DE1L, x, z, 117);
         double continentalness = .22 + .68 * valueNoise(seed ^ 0xA320L, u, v, 435)
