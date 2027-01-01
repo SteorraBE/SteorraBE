@@ -1,6 +1,6 @@
 package com.jaiden.steorra.core;
 
-import com.jaiden.steorra.api.plugin.PluginApi;
+import com.jaiden.steorra.core.extension.ExtensionApi;
 import com.jaiden.steorra.core.network.bedrock.BedrockProtocol;
 
 import java.io.IOException;
@@ -32,7 +32,7 @@ public final class BuildInfo {
     public static String summary() {
         return "SteorraBE " + Server.VERSION + " | " + value("Channel", "development")
                 + " | Build " + value("Build", "local") + " (" + value("Commit", "local") + ")"
-                + " | API " + PluginApi.VERSION + " | Bedrock " + BedrockProtocol.MINECRAFT_VERSION
+                + " | API " + ExtensionApi.VERSION + " | Bedrock " + BedrockProtocol.MINECRAFT_VERSION
                 + " (" + BedrockProtocol.PROTOCOL_VERSION + ") | Network " + value("Network", "local")
                 + " | Java " + Runtime.version().feature();
     }

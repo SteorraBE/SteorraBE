@@ -1,6 +1,6 @@
 package com.jaiden.steorra.core.world;
 
-import com.jaiden.steorra.api.plugin.PluginApi;
+import com.jaiden.steorra.core.extension.ExtensionApi;
 import com.jaiden.steorra.api.world.BlockPosition;
 import com.jaiden.steorra.api.world.WorldService.Definition;
 import org.junit.jupiter.api.Test;
@@ -27,8 +27,8 @@ class PluginWorldCatalogTest {
     }
 
     @Test
-    void keepsLegacyDescriptors() {
-        assertEquals("1.2",PluginApi.VERSION);
-        assertTrue(PluginApi.SUPPORTED.containsAll(List.of("1.0","1.1","1.2")));
+    void rejectsIncompatibleDescriptors() {
+        assertEquals("2.0", ExtensionApi.VERSION);
+        assertEquals(java.util.Set.of("2.0"), ExtensionApi.SUPPORTED);
     }
 }

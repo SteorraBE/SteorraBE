@@ -1,6 +1,6 @@
 package com.jaiden.steorra.core.network.bedrock;
 
-import com.jaiden.steorra.api.plugin.Sidebar;
+import com.jaiden.steorra.core.extension.Sidebar;
 import com.jaiden.steorra.core.network.bedrock.packet.BedrockPacket;
 import com.jaiden.steorra.core.network.bedrock.packet.BedrockScoreboard.*;
 

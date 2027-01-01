@@ -1168,7 +1168,7 @@ class ClientPacketTest {
     }
 
     private int planksId() {
-        return 1 + BedrockItems.NETWORK_RECIPES.indexOf(com.jaiden.steorra.core.gameplay.CraftingRecipe.OAK_PLANKS);
+        return 1 + BedrockItems.networkRecipes().indexOf(com.jaiden.steorra.core.gameplay.CraftingRecipe.OAK_PLANKS);
     }
 
     @Test
@@ -1221,7 +1221,7 @@ class ClientPacketTest {
     void tableRecipeRequiresNearbyTableAndSurvivesPluginCancellation() throws ReflectiveOperationException {
         var wheat = new BuildingInventory.Stack(ItemRegistry.materialIndex("minecraft:wheat"), 3);
         session.player.setActiveInventory(BuildingInventory.empty().withSlot(0, wheat));
-        int bread = BedrockItems.NETWORK_RECIPES.indexOf(com.jaiden.steorra.core.gameplay.CraftingRecipe.BREAD) + 1;
+        int bread = BedrockItems.networkRecipes().indexOf(com.jaiden.steorra.core.gameplay.CraftingRecipe.BREAD) + 1;
         session.inventory.playerInventoryOpen = true;
         craftRequest(-1, 11, bread, 1, 1, -1, 0);
         assertEquals(wheat, session.player.heldItem());

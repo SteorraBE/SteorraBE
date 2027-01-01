@@ -1,7 +1,10 @@
 package com.jaiden.steorra.core;
 
 import com.jaiden.steorra.core.gameplay.CombatSettings;
-import com.jaiden.steorra.core.admin.*;
+import com.jaiden.steorra.core.config.AdminConfig;
+import com.jaiden.steorra.core.runtime.RunGuard;
+import com.jaiden.steorra.core.logging.ServerLog;
+import com.jaiden.steorra.api.command.defaults.AdminCommands;
 import com.jaiden.steorra.core.world.ServerBackup;
 import com.jaiden.steorra.core.player.ChunkView;
 import com.jaiden.steorra.core.player.PlayerDataStore;
@@ -16,8 +19,8 @@ import java.io.UncheckedIOException;
 import com.jaiden.steorra.api.block.BlockStateRegistry;
 import com.jaiden.steorra.api.command.CommandManager;
 import com.jaiden.steorra.api.event.EventBus;
-import com.jaiden.steorra.api.plugin.PluginManager;
-import com.jaiden.steorra.api.plugin.PluginServer;
+import com.jaiden.steorra.core.extension.ExtensionManager;
+import com.jaiden.steorra.core.extension.ExtensionBindings;
 import com.jaiden.steorra.api.scheduler.Scheduler;
 import com.jaiden.steorra.api.world.BlockPosition;
 import com.jaiden.steorra.api.world.VanillaBiomeIds;
@@ -27,10 +30,7 @@ import com.jaiden.steorra.api.world.WorldSettings;
 import com.jaiden.steorra.api.world.generator.WorldGenerator;
 import com.jaiden.steorra.core.network.RakNetServer;
 import com.jaiden.steorra.core.network.NetworkHost;
-import com.jaiden.steorra.core.network.bedrock.BedrockSession;
-import com.jaiden.steorra.core.network.bedrock.BedrockTransport;
-import com.jaiden.steorra.core.network.bedrock.auth.BedrockIdentity;
-import com.jaiden.steorra.core.admin.AccessRules;
+import com.jaiden.steorra.core.security.AccessRules;
 import com.jaiden.steorra.core.network.NetworkPolicy;
 import com.jaiden.steorra.core.network.bedrock.packet.SkinPolicy;
 import com.jaiden.steorra.core.network.bedrock.BedrockPlayerTracker;
@@ -64,13 +64,12 @@ import java.util.Scanner;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
-import java.util.concurrent.locks.LockSupport;
+import static com.jaiden.steorra.core.TickEngine.TICKS_PER_SECOND;
+import static com.jaiden.steorra.core.TickEngine.TICK_INTERVAL_NS;
 
 public class Server {
     private static final AtomicReference<Server> INSTANCE = new AtomicReference<>();
-    private static final int TICKS_PER_SECOND = 20;
     private static final int MAX_PRELOADED_SPAWN_RADIUS = 4;
-    private static final long TICK_INTERVAL_NS = 1_000_000_000L / TICKS_PER_SECOND;
     public static final String VERSION = implementationVersion();
 
     private final AtomicBoolean running = new AtomicBoolean(false);
@@ -96,7 +95,6 @@ public class Server {
     private int recentTickIndex = 0;
     private int recentTickCount = 0;
 
-    private static final double MAX_LAG_RATIO = 2.0;
     private volatile boolean debugMode = false;
     private String timingsViewerUrl = PasteUploader.DEFAULT_VIEWER;
 
@@ -169,7 +167,7 @@ public class Server {
     }
     private volatile int chunkUnloadDelaySeconds = 30;
     private Scheduler scheduler;
-    private PluginManager pluginManager;
+    private ExtensionManager extensionManager;
     private EventBus eventBus;
     private CommandManager commandManager;
     private PlayerManager playerManager;
@@ -182,16 +180,8 @@ public class Server {
     private AccessRules access = AccessRules.from(Map.of());
     public AccessRules accessRules() { return access; }
 
-    private final NetworkHost networkHost = new NetworkHost() {
-        @Override public BedrockSession open(BedrockTransport transport, NetworkPolicy policy) {
-            return new BedrockSession(transport, policy);
-        }
-        @Override public String denial(BedrockIdentity identity) { return access.denial(identity); }
-        @Override public String name() { return "Steorra " + VERSION; }
-        @Override public int online(int connected) { return playerManager.onlineCount(); }
-        @Override public void startSection(String name) { TimingsProfiler.startSection(name); }
-        @Override public void endSection(String name) { TimingsProfiler.endSection(name); }
-    };
+    private final NetworkHost networkHost = new com.jaiden.steorra.core.network.GameplayHost(
+            () -> access, () -> playerManager.onlineCount());
     private NetworkPolicy networkPolicy = new NetworkPolicy(Map.of(), networkHost);
     private NetherNetProvider.Listener netherNetServer;
     private boolean netherNetEnabled;
@@ -244,7 +234,7 @@ public class Server {
                 : "disabled");
 
         running.set(true);
-        tickThread = new Thread(this::runTickLoop, "Server-Tick-Thread");
+        tickThread = new Thread(tickEngine(), "Server-Tick-Thread");
         tickThread.setDaemon(true);
         tickThread.setUncaughtExceptionHandler((thread, error) -> {
             failed = true;
@@ -598,22 +588,15 @@ public class Server {
         this.playerManager = new PlayerManager(Path.of("playerdata"), worldManager, this::getBuildingStorage);
         this.operatorStore = new OperatorStore(Path.of("data", "operators.tsv"));
         lifecycle = new com.jaiden.steorra.core.world.PluginWorldCoordinator(this, canonicalBlockPalette, legacyIds);
-        this.pluginManager = new PluginManager(scheduler, eventBus, commandManager,
-                new PluginServer(playerManager, worldManager, bedrockPlayers::broadcast,
-                        bedrockPlayers::refreshCommands,
-                        (world, position, entityType) -> {
-                            var storage = getBuildingStorage(world);
-                            return storage != null && storage.configureSpawner(position, entityType);
-                        },
-                        bedrockPlayers::transferPlayer, itemDropTables, bedrockPlayers::giveItem,
-                        bedrockPlayers::sendMessage, bedrockPlayers::teleport, bedrockPlayers::setSidebar,
-                        bedrockPlayers::setNameTags, bedrockPlayers, lifecycle::bind));
+        this.extensionManager = new ExtensionManager(scheduler, eventBus, commandManager,
+                new ExtensionBindings(playerManager, worldManager, bedrockPlayers, itemDropTables,
+                        this::getBuildingStorage, lifecycle::bind));
         File pluginFolder = new File("plugins");
-        pluginManager.init(pluginFolder, line -> {
+        extensionManager.init(pluginFolder, line -> {
             if (debugMode || running.get() && line.startsWith("[INFO]")) System.out.println(line);
             else log.detail(line);
         });
-        var plugins = pluginManager.getPlugins();
+        var plugins = extensionManager.getPlugins();
         String names = plugins.stream().limit(3).map(plugin -> plugin.getMeta().getName() + " v"
                 + plugin.getMeta().getVersion()).collect(java.util.stream.Collectors.joining(", "));
         console.row("Plugins", plugins.isEmpty() ? "None" : names + (plugins.size() > 3 ? " +" + (plugins.size() - 3) : ""));
@@ -645,142 +628,45 @@ public class Server {
         }
     }
 
-    static long windowsSleepMillis(long nanos) {
-        long millis = Math.ceilDiv(nanos, 1_000_000L);
-        return millis % 10 == 0 ? millis - 1 : millis;
+    private TickEngine tickEngine() {
+        var phases = new TickPhases(() -> {
+            if (chunkPreparation != null) chunkPreparation.beginTick();
+        }, scheduler::tick, eventBus::fireTickEvent, this::simulateWorlds,
+                bedrockPlayers::tickHazards, bedrockPlayers::tickProjectiles, bedrockPlayers::streamChunks,
+                tick -> bedrockPlayers.tickMobs(tick, naturalPassiveMobSpawns, naturalHostileMobSpawns),
+                extensionManager::tickPlugins, this::maintainWorlds, this::checkBackup);
+        return new TickEngine(running, tickCount, guard::pulse, phases, this::recordTickDuration, this::logWarn);
     }
 
-    private static void sleepWindowsTick(long remaining) {
-        try {
-            Thread.sleep(windowsSleepMillis(remaining));
-        } catch (InterruptedException interrupted) {
-            Thread.currentThread().interrupt();
+    private void simulateWorlds(long currentTick) {
+        for (World world : worldManager.worlds()) {
+            world.tickEnvironment();
+            var storage = getBuildingStorage(world);
+            if (storage != null) {
+                storage.tickBlocks();
+                storage.tickFurnaces();
+                storage.tickHoppers(currentTick);
+                if (storage.hasExperience()) bedrockPlayers.tickExperience(storage, playerManager.onlinePlayers());
+            }
         }
+        if (currentTick % (5L * TICKS_PER_SECOND) == 0) bedrockPlayers.syncWorldTime();
     }
 
-    private void runTickLoop() {
-        java.util.function.LongConsumer pause = System.getProperty("os.name", "").startsWith("Windows")
-                ? Server::sleepWindowsTick : LockSupport::parkNanos;
-        long nextTickTime = System.nanoTime();
-        int consecutiveFailures = 0;
-
-        while (running.get()) {
-            guard.pulse();
-            long tickStart = System.nanoTime();
-
-            try {
-                tick();
-                consecutiveFailures = 0;
-            } catch (RuntimeException | LinkageError | AssertionError failure) {
-                if (++consecutiveFailures >= 3) throw failure;
-                System.err.println("[Server] Tick " + tickCount.get() + " failed");
-                failure.printStackTrace(System.err);
-            } finally {
-                TimingsProfiler.endSection("Tick");
-            }
-
-            long tickDuration = System.nanoTime() - tickStart;
-            lastTickDurationNs = tickDuration;
-            recordTickDuration(tickStart, tickDuration);
-            TimingsProfiler.recordTick(tickDuration);
-
-            nextTickTime += TICK_INTERVAL_NS;
-            long sleepNs = nextTickTime - System.nanoTime();
-
-            if (sleepNs > 0) {
-                waitForTick(nextTickTime, System::nanoTime, pause);
-            } else {
-                double lagRatio = -sleepNs / (double) TICK_INTERVAL_NS;
-                if (lagRatio > MAX_LAG_RATIO) {
-                    logWarn(String.format("Server overloaded! Lag ratio: %.2fx", lagRatio));
-                    nextTickTime = System.nanoTime();
-                }
-            }
-
-            long currentTick = tickCount.get();
-            if (currentTick % TICKS_PER_SECOND == 0 && debugMode) {
-                double avgTickMs = lastTickDurationNs / 1_000_000.0;
-                logDebug(String.format(Locale.ROOT, "TPS: %.2f | Tick #%d | Last Tick: %.3f ms",
-                        getTps(), currentTick, avgTickMs));
-            }
+    private void maintainWorlds(long currentTick) {
+        boolean scan = currentTick % TICKS_PER_SECOND == 0;
+        boolean autosave = currentTick % (autosaveIntervalSeconds * (long) TICKS_PER_SECOND) == 0;
+        worldManager.tickMaintenance(chunkUnloadDelaySeconds * 1_000_000_000L, scan, autosave);
+        if (scan) {
+            long now = System.currentTimeMillis();
+            for (var storage : worldStorage.values()) storage.maintainDrops(now);
+        }
+        if (autosave) {
+            playerManager.saveAll();
+            saveWorldGameplay();
         }
     }
 
-    static void waitForTick(long deadline, java.util.function.LongSupplier clock,
-                            java.util.function.LongConsumer park) {
-        boolean interrupted = false;
-        long remaining;
-        while ((remaining = deadline - clock.getAsLong()) > 0) {
-            park.accept(remaining);
-            interrupted |= Thread.interrupted();
-        }
-        if (interrupted) Thread.currentThread().interrupt();
-    }
-
-    private void tick() {
-        long currentTick = tickCount.incrementAndGet();
-        TimingsProfiler.startSection("Tick");
-
-        if (chunkPreparation != null) chunkPreparation.beginTick();
-        TimingsProfiler.startSection("Scheduler");
-        scheduler.tick();
-        TimingsProfiler.endSection("Scheduler");
-
-        TimingsProfiler.startSection("EventBus");
-        eventBus.fireTickEvent();
-        TimingsProfiler.endSection("EventBus");
-
-        TimingsProfiler.startSection("BlockUpdates");
-        try {
-            for (World world : worldManager.worlds()) {
-                world.tickEnvironment();
-                var storage = getBuildingStorage(world);
-                if (storage != null) {
-                    storage.tickBlocks();
-                    storage.tickFurnaces();
-                    storage.tickHoppers(currentTick);
-                    if (storage.hasExperience()) bedrockPlayers.tickExperience(storage, playerManager.onlinePlayers());
-                }
-            }
-            if (currentTick % (5L * TICKS_PER_SECOND) == 0) bedrockPlayers.syncWorldTime();
-        } finally {
-            TimingsProfiler.endSection("BlockUpdates");
-        }
-
-        bedrockPlayers.tickHazards();
-        bedrockPlayers.tickProjectiles();
-        bedrockPlayers.streamChunks();
-        TimingsProfiler.startSection("Mobs");
-        try {
-            bedrockPlayers.tickMobs(currentTick, naturalPassiveMobSpawns, naturalHostileMobSpawns);
-        } finally {
-            TimingsProfiler.endSection("Mobs");
-        }
-
-        TimingsProfiler.startSection("Plugins");
-        try {
-            pluginManager.tickPlugins();
-        } finally {
-            TimingsProfiler.endSection("Plugins");
-        }
-
-        TimingsProfiler.startSection("WorldMaintenance");
-        try {
-            boolean scan = currentTick % TICKS_PER_SECOND == 0;
-            boolean autosave = currentTick % (autosaveIntervalSeconds * (long) TICKS_PER_SECOND) == 0;
-            worldManager.tickMaintenance(chunkUnloadDelaySeconds * 1_000_000_000L, scan, autosave);
-            if (scan) {
-                long now = System.currentTimeMillis();
-                for (var storage : worldStorage.values()) storage.maintainDrops(now);
-            }
-            if (autosave) {
-                playerManager.saveAll();
-                saveWorldGameplay();
-            }
-        } finally {
-            TimingsProfiler.endSection("WorldMaintenance");
-        }
-
+    private void checkBackup() {
         if (backupRequested.getAndSet(false) || backups.due()) {
             TimingsProfiler.startSection("Backup checkpoint");
             try { backups.start(this::checkpoint); }
@@ -789,6 +675,11 @@ public class Server {
     }
 
     void recordTickDuration(long tickStartNs, long durationNs) {
+        lastTickDurationNs = durationNs;
+        if (debugMode && tickCount.get() % TICKS_PER_SECOND == 0) {
+            logDebug(String.format(Locale.ROOT, "TPS: %.2f | Tick #%d | Last Tick: %.3f ms",
+                    getTps(), tickCount.get(), durationNs / 1_000_000.0));
+        }
         synchronized (tickMetricsLock) {
             recentTickDurationsNs[recentTickIndex] = durationNs;
             recentTickStartsNs[recentTickIndex] = tickStartNs;
@@ -866,7 +757,7 @@ public class Server {
         closeNetwork();
         cleanup(backups::close);
         if (chunkPreparation != null) cleanup(chunkPreparation::close);
-        if (pluginManager != null) cleanup(pluginManager::disableAll);
+        if (extensionManager != null) cleanup(extensionManager::disableAll);
         if (lifecycle != null) cleanup(lifecycle::close);
         cleanup(storageWriter::close);
         if (eventBus != null) cleanup(eventBus::clear);
@@ -898,8 +789,8 @@ public class Server {
     private void saveWorldGameplay() { saveWorldGameplay(false); }
 
     private void saveWorldGameplay(boolean strict) {
-        if (pluginManager != null) {
-            try { pluginManager.flushData(); }
+        if (extensionManager != null) {
+            try { extensionManager.flushData(); }
             catch (UncheckedIOException e) { if (strict) throw e; logWarn(e.getMessage()); }
         }
         for (var world : managedWorlds) {
@@ -940,7 +831,7 @@ public class Server {
     public boolean isKeepInventoryEnabled() { return keepInventory; }
     public int getMaxChunkRadius() { return maxChunkRadius; }
     public Scheduler getScheduler() { return scheduler; }
-    public PluginManager getPluginManager() { return pluginManager; }
+    public ExtensionManager getExtensionManager() { return extensionManager; }
     public EventBus getEventBus() { return eventBus; }
     public CommandManager getCommandManager() { return commandManager; }
     public NetworkPolicy networkPolicy() { return networkPolicy; }

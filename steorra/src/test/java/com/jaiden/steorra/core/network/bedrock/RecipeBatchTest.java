@@ -17,6 +17,21 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class RecipeBatchTest {
     @Test
+    void extensionRecipesInvalidateLoginPagesAndReleaseTheirIds() throws Exception {
+        var previous = BedrockItems.networkRecipes();
+        loginPagesPreserveEveryRecipeAndClearOnlyOnce();
+        var registration = com.jaiden.steorra.core.gameplay.CraftingRecipe.register(
+                "fixture:compressed", "stone", 1, java.util.List.of("cobblestone", "coal"));
+        try {
+            assertEquals(previous.size() + 1, BedrockItems.networkRecipes().size());
+            loginPagesPreserveEveryRecipeAndClearOnlyOnce();
+        } finally {
+            registration.close();
+        }
+        assertEquals(previous, BedrockItems.networkRecipes());
+    }
+
+    @Test
     void loginPagesPreserveEveryRecipeAndClearOnlyOnce() {
         var data = BedrockVanillaBlockData.load();
         var settings = WorldSettings.overworld("recipes", 0, 1, new BlockPosition(0, 65, 0));
@@ -41,16 +56,17 @@ class RecipeBatchTest {
                     input.release();
                 }
             }
-            assertEquals(BedrockItems.NETWORK_RECIPES.size(), nextId - 1);
+            assertEquals(BedrockItems.networkRecipes().size(), nextId - 1);
         }
     }
 
     private static int readRecipes(ByteBuf in, int nextId, boolean shaped) {
         int count = readUnsignedVarInt(in);
         for (int i = 0; i < count; i++) {
-            var expected = BedrockItems.NETWORK_RECIPES.get(nextId - 1);
+            var expected = BedrockItems.networkRecipes().get(nextId - 1);
             assertEquals(!expected.shapeless(), shaped);
-            assertEquals("steorra:" + expected.name().toLowerCase(Locale.ROOT), readString(in, 256));
+            assertEquals(expected.name().contains(":") ? expected.name()
+                    : "steorra:" + expected.name().toLowerCase(Locale.ROOT), readString(in, 256));
             if (shaped) {
                 readVarInt(in);
                 readVarInt(in);

@@ -1,4 +1,4 @@
-"""Run from a JDK 21 shell with the server and MultiWorld JARs as arguments."""
+"""Run from a JDK 21 shell with the server JAR as arguments."""
 import argparse
 import hashlib
 import os
@@ -11,7 +11,6 @@ import uuid
 
 parser = argparse.ArgumentParser()
 parser.add_argument("server", type=Path)
-parser.add_argument("plugin", type=Path)
 parser.add_argument("--port", type=int, default=38194)
 args = parser.parse_args()
 if not 1024 <= args.port <= 65535:
@@ -22,7 +21,7 @@ with tempfile.TemporaryDirectory(prefix="steorra-travel-") as directory:
     (work/".isolated-benchmark").touch()
     (work/"plugins").mkdir()
     jar = work/"server.jar"
-    for path, dest in [(args.server,jar),(args.plugin,work/"plugins/MultiWorld.jar")]:
+    for path, dest in [(args.server,jar)]:
         data = path.read_bytes()
         dest.write_bytes(data)
         print(path.name, hashlib.sha256(data).hexdigest(), flush=True)
@@ -33,11 +32,16 @@ with tempfile.TemporaryDirectory(prefix="steorra-travel-") as directory:
         config, n = re.subn(rf"(?m)^([ ]*{setting}:).*$",rf"\g<1> {value}",config)
         if n != 1:
             raise ValueError("Check configuration for "+setting)
-    config, n = re.subn(r"(?m)^nethernet:\r?\n  enabled: .*","nethernet:\n  enabled: false",config)
+    config, n = re.subn(r"(?m)^nethernet:\r?\n(?:  #.*\r?\n)*  enabled: .*","nethernet:\n  enabled: false",config)
     if not n:
         raise ValueError("Could not disable NetherNet")
     (work/"steorra.yml").write_text(config,encoding="utf8")
     subprocess.run(["javac","-proc:none","-cp",str(jar),"-d",".",str(source),str(source.with_name("TravelCheck.java"))],cwd=work,check=True)
+    entry = "com.jaiden.steorra.core.network.bedrock.TravelCheck$TravelExtension"
+    with zipfile.ZipFile(work/"plugins/Travel.jar", "w") as extension:
+        extension.writestr("steorra.yml", f"id: Travel\nentry: {entry}\nversion: '1'\napi-version: '2.0'\n")
+        path = entry.replace(".", "/") + ".class"
+        extension.write(work/path, path)
     def run(folder, mode):
         result = subprocess.run(["java","-Xmx1g","-cp",str(work)+os.pathsep+str(jar),
             "com.jaiden.steorra.core.network.bedrock.TravelCheck",mode],cwd=folder,stdin=subprocess.DEVNULL,

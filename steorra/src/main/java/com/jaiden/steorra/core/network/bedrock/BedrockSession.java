@@ -1,10 +1,8 @@
 package com.jaiden.steorra.core.network.bedrock;
 
 import com.jaiden.steorra.api.command.CommandManager;
-import com.jaiden.steorra.api.command.CommandSender;
 import com.jaiden.steorra.api.event.EventBus;
 import com.jaiden.steorra.api.event.PlayerChatEvent;
-import com.jaiden.steorra.api.event.PlayerCommandEvent;
 import com.jaiden.steorra.api.event.PlayerGameModeChangeEvent;
 import com.jaiden.steorra.api.event.PlayerJoinEvent;
 import com.jaiden.steorra.api.event.PlayerLocation;
@@ -12,8 +10,8 @@ import com.jaiden.steorra.api.event.PlayerLoginEvent;
 import com.jaiden.steorra.api.event.PlayerQuitEvent;
 import com.jaiden.steorra.api.event.PlayerRespawnEvent;
 import com.jaiden.steorra.api.event.PlayerTeleportEvent;
-import com.jaiden.steorra.api.plugin.PluginScreen;
-import com.jaiden.steorra.api.plugin.Sidebar;
+import com.jaiden.steorra.core.extension.PluginScreen;
+import com.jaiden.steorra.core.extension.Sidebar;
 import com.jaiden.steorra.api.scheduler.SyncTask;
 import com.jaiden.steorra.api.world.BlockBreakProgress;
 import com.jaiden.steorra.api.world.BlockBreakProgressListener;
@@ -23,9 +21,7 @@ import com.jaiden.steorra.api.world.BlockPosition;
 import com.jaiden.steorra.api.world.ChunkPos;
 import com.jaiden.steorra.api.world.World;
 import com.jaiden.steorra.core.Server;
-import com.jaiden.steorra.core.gameplay.Bucket;
 import com.jaiden.steorra.core.gameplay.BuildingStorage;
-import com.jaiden.steorra.core.gameplay.MobManager;
 import com.jaiden.steorra.core.gameplay.SplashPotion;
 import com.jaiden.steorra.core.network.NetworkPolicy;
 import com.jaiden.steorra.core.network.bedrock.ProtocolSession.Stage;
@@ -74,11 +70,9 @@ import com.jaiden.steorra.core.player.PlayerCollision;
 import com.jaiden.steorra.core.player.SteorraPlayer;
 
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 import java.util.OptionalInt;
-import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicLongFieldUpdater;
 import java.util.function.Consumer;
@@ -101,10 +95,6 @@ public final class BedrockSession extends ProtocolSession implements BlockChange
 
     private static final AtomicLongFieldUpdater<BedrockSession> LOCATION_EPOCH =
             AtomicLongFieldUpdater.newUpdater(BedrockSession.class, "locationEpoch");
-    private static final Set<String> PLAYER_COMMANDS = Set.of("steorra.command.help", "steorra.command.list",
-            "steorra.command.tps", "steorra.command.uptime", "steorra.command.version",
-            "steorra.command.spawn", "steorra.command.status", "steorra.command.ping");
-
     private final NetworkPolicy.Bucket settingsRequests = new NetworkPolicy.Bucket(4, 2);
     private final NetworkPolicy.Bucket chatMessages = new NetworkPolicy.Bucket(6, 4);
     private final NetworkPolicy.Bucket commands = new NetworkPolicy.Bucket(5, 2);
@@ -123,26 +113,8 @@ public final class BedrockSession extends ProtocolSession implements BlockChange
     BuildingStorage storage;
     World pendingWorldChange;
     final SessionTravel travel = new SessionTravel(this);
-    final CommandSender commandSender = new CommandSender() {
-        @Override public void sendMessage(String message) {
-            transport.execute(() -> {
-                if (player != null && player.initialized() && !transport.isClosed()) {
-                    sendPacket(TextPacket.raw(message), true);
-                }
-            });
-        }
+    final SessionCommands commandSender = new SessionCommands(this);
 
-        @Override public boolean hasPermission(String permission) {
-            if (permission.isEmpty() || isOperator()) return true;
-            if (identity == null || !identity.authenticated()) return false;
-            var server = Server.getInstance();
-            boolean fallback = PLAYER_COMMANDS.contains(permission) || server != null && server.getPluginManager() != null
-                    && server.getPluginManager().grantedByDefault(permission);
-            return server == null ? fallback : server.accessRules().permission(identity.xuid(), permission, fallback);
-        }
-
-        @Override public java.util.UUID playerId() { return identity.identity(); }
-    };
 
     public BedrockSession(BedrockTransport transport) {
         this(transport, AUTH_SERVICE);
@@ -555,7 +527,7 @@ public final class BedrockSession extends ProtocolSession implements BlockChange
         });
     }
 
-    private boolean isOperator() {
+    boolean isOperator() {
         var server = Server.getInstance();
         return server != null && server.getOperatorStore() != null && server.getOperatorStore().isOperator(identity);
     }
@@ -743,15 +715,7 @@ public final class BedrockSession extends ProtocolSession implements BlockChange
     }
 
     void executePlayerCommand(CommandManager manager, String text, boolean silent) {
-        var command = new PlayerCommandEvent(player, text);
-        if (eventBus != null) eventBus.call(command);
-        if (command.isCancelled()) return;
-        CommandSender sender = !silent ? commandSender : new CommandSender() {
-            @Override public void sendMessage(String message) { }
-            @Override public boolean hasPermission(String node) { return commandSender.hasPermission(node); }
-            @Override public java.util.UUID playerId() { return commandSender.playerId(); }
-        };
-        manager.executeCommand(sender, command.command());
+        commandSender.execute(manager, text, silent, eventBus);
     }
 
     void setSidebar(Sidebar next) {

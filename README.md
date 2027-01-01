@@ -2,7 +2,7 @@
 
 # SteorraBE
 
-Steorra is a Java 21 Bedrock server with a plugin API. The [Network repository](https://github.com/SteorraBE/Network) provides NetherNet, RakNet, Bedrock sessions and packet handling.
+Steorra is a Java 21 Bedrock server with a standalone [extension API](EXTENSIONS.md). The [Network repository](https://github.com/SteorraBE/Network) provides NetherNet, RakNet, Bedrock sessions and packet handling.
 
 ## First launch
 
@@ -26,7 +26,7 @@ sh mvnw -f ../Network/pom.xml clean install
 
 Run `mvnw.cmd package` on Windows or `sh mvnw package` on Linux and macOS. The server JAR is built in `steorra/target`. On Windows, launch it with [start.bat](steorra/start.bat) and keep [SteorraLauncher.java](steorra/SteorraLauncher.java) beside it. For a packaged installation, extract the entire Windows ZIP.
 
-Each push to main produces a development build. Beta and stable releases require a manual run. Use `/version` to check the installed build, Bedrock protocol, plugin API and Network revision.
+Each push to main produces a development build. Beta and stable releases require a manual run. Use `/version` to check the installed build, Bedrock protocol, extension API and Network revision.
 
 ## Player commands
 
@@ -46,17 +46,11 @@ Operators and console can use these commands. Grant `steorra.command.tp` or `ste
 
 Use `/clear [player] [item] [data] [maxCount]`. The alias `/ckear` has the same effect. Both numbers default to -1 for all variants and unlimited removal. Console must specify a target. Relative positions use the sender as origin, or each affected player for console. Integer X and Z coordinates center on the block. A trailing `true` checks for obstructions, without requiring solid ground.
 
-### Register a plugin command
+## Extensions
 
-Use the following inside a plugin with a `PluginContext context`, importing `com.jaiden.steorra.api.command.*` and `java.util.List`.
-
-```java
-context.command(CommandNode.of("points", "Show a points amount", "example.points",
-        List.of(new CommandOverload(CommandParameter.optional("amount", CommandParameter.Type.INTEGER))),
-        ctx -> ctx.getSender().sendMessage("Points " + ctx.integer("amount", 1)), "pts"));
-```
-
-Declare overloads in matching order. Required parameters precede optional ones. Supported types are INTEGER, FLOAT, PLAYER, STRING, POSITION and trailing TEXT. Use `ctx.argument(name)` for strings, `ctx.position(name, origin, yaw, pitch)` for coordinates, and `CommandTargets.online(ctx.getSender()).select(ctx.argument("player"))` for players. Registering with the plugin context refreshes client command listings and unregisters the command when the plugin closes.
+Use the [extension starter](extension-starter) with Java 21 and the
+[2.0 migration guide](EXTENSIONS.md). The server loads trusted extension JARs from
+`plugins/`. Keep the old data folders. Rebuild 1.x extensions against the new API before use.
 
 ## Generate an Overworld
 
@@ -98,7 +92,7 @@ palette loading and pack construction. Wire codecs and transport changes belong 
 
 ## Related repositories
 
-- [Example plugin](https://github.com/SteorraBE/example-plugin) with a command, form and persistent player preferences
+- [Working extension example](extension-starter/src/main/java/com/example/Welcome.java)
 - [Branding](https://github.com/SteorraBE/branding) with the SBE logo and wordmarks
 
 ## Documentation

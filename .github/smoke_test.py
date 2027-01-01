@@ -1,4 +1,6 @@
 import queue
+import os
+import socket
 import shutil
 import subprocess
 import sys
@@ -38,9 +40,12 @@ def run(command, work, start_timeout=90, stop_timeout=60):
 
     threading.Thread(target=read, daemon=True).start()
     try:
+        if os.getenv("STEORRA_TEST_NETHERNET") == "1":
+            wait_for(lines, "active  /  TCP", start_timeout)
         wait_for(lines, READY, start_timeout)
-        server.stdin.write("network\nstop\n")
+        server.stdin.write("greet\nnetwork\nstop\n")
         server.stdin.flush()
+        wait_for(lines, "Hello from Steorra 2", stop_timeout)
         wait_for(lines, " | Slots ", stop_timeout)
         wait_for(lines, STOPPED, stop_timeout)
         code = server.wait(timeout=stop_timeout)
@@ -56,11 +61,25 @@ def main():
     work = TARGET / "smoke"
     shutil.rmtree(work, ignore_errors=True)
     work.mkdir(parents=True)
+    plugins = work / "plugins"
+    plugins.mkdir()
+    shutil.copy(ROOT / "extension-starter/target/extension-starter-1.0.0.jar", plugins)
+    config = (ROOT / "steorra/src/main/resources/steorra.yml").read_text()
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as udp:
+        udp.bind(("", 0))
+        port = udp.getsockname()[1]
+    config = config.replace("raknet-port: 19132", f"raknet-port: {port}")
+    if os.getenv("STEORRA_TEST_NETHERNET") == "1":
+        config = config.replace("enabled: false", "enabled: true", 1)
+        config = config.replace("webrtc-port: 19133", f"webrtc-port: {port - 1}")
+    (work / "steorra.yml").write_text(config)
     command = sys.argv[1:]
     if not command:
         version = (TARGET / "steorra-version.txt").read_text().strip()
         command = ["java", "-jar", str(TARGET / f"steorra-{version}.jar")]
     run(command, work)
+    if "last-start" not in (plugins / "Welcome/metadata.properties").read_text():
+        raise RuntimeError("Extension storage was not flushed")
     print("Smoke test passed")
 
 

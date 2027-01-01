@@ -1,6 +1,6 @@
 package com.jaiden.steorra.api.event;
 
-import com.jaiden.steorra.api.plugin.PluginScreen;
+import com.jaiden.steorra.core.extension.PluginScreen;
 import com.jaiden.steorra.core.player.SteorraPlayer;
 
 public final class PlayerScreenSelectEvent extends Event {

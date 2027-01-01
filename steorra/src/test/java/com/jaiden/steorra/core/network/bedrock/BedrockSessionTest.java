@@ -1,6 +1,6 @@
 package com.jaiden.steorra.core.network.bedrock;
 
-import com.jaiden.steorra.api.plugin.PluginScreen;
+import com.jaiden.steorra.core.extension.PluginScreen;
 import com.jaiden.steorra.api.world.BlockPosition;
 import com.jaiden.steorra.api.world.World;
 import com.jaiden.steorra.api.world.WorldSettings;
@@ -36,6 +36,20 @@ import static org.junit.jupiter.api.Assertions.*;
 class BedrockSessionTest {
     private final Transport transport = new Transport();
     private final BedrockSession session = new BedrockSession(transport);
+
+    @Test
+    void serverHostCreatesGameplaySessionsAndReportsAdmittedPlayers() {
+        var host = new com.jaiden.steorra.core.network.GameplayHost(
+                () -> com.jaiden.steorra.core.security.AccessRules.from(java.util.Map.of()), () -> 7);
+        var policy = new com.jaiden.steorra.core.network.NetworkPolicy(java.util.Map.of(), host);
+        var connection = policy.host().open(new Transport(), policy);
+        try {
+            org.junit.jupiter.api.Assertions.assertInstanceOf(BedrockSession.class, connection);
+            org.junit.jupiter.api.Assertions.assertEquals(7, policy.host().online(12));
+        } finally {
+            connection.close();
+        }
+    }
 
     @Test
     void queuedTransfersHoldDestinationUntilRejectedOrDisconnected() {

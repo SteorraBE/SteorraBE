@@ -52,13 +52,13 @@ jobs:
           cache: maven
       - name: Install pinned Network artifact
         working-directory: Network
-        run: mvn -B -ntp clean install -DskipTests
+        run: mvn -B -ntp clean install
       - name: Build and run unit tests (Linux)
         if: runner.os != 'Windows'
-        run: sh mvnw -B clean package
+        run: sh mvnw -B clean install
       - name: Build and run unit tests (Windows)
         if: runner.os == 'Windows'
-        run: .\mvnw.cmd -B clean package
+        run: .\mvnw.cmd -B clean install
       - run: python .github/check_network.py
       - name: Analyze server
         if: runner.os == 'Linux'
@@ -76,6 +76,17 @@ jobs:
           if-no-files-found: warn
       - name: Start and stop the server
         run: python .github/smoke_test.py
+      - name: Test travel and recovery
+        if: runner.os == 'Linux'
+        run: python3 tools/check-travel.py "steorra/target/steorra-$(cat steorra/target/steorra-version.txt).jar"
+      - name: Verify optional NetherNet provider
+        if: runner.os == 'Linux'
+        env:
+          STEORRA_TEST_NETHERNET: '1'
+        run: |
+          sh mvnw -B -ntp -f ../Network/nethernet/pom.xml clean install -Dsteorra.soak=true
+          sh mvnw -B -ntp -Pnethernet -DskipTests package
+          python3 .github/smoke_test.py
       - name: Upload reports and logs
         if: failure()
         uses: actions/upload-artifact@v7

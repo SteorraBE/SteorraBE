@@ -88,6 +88,8 @@ public class WorldBaseline implements CommandSender, BedrockTransport {
         }).get(20,TimeUnit.SECONDS);
     }
 
+    void dispatchNext() { tasks.remove().run(); }
+
     void drain() {
         Runnable task;
         while ((task=tasks.poll()) != null) task.run();

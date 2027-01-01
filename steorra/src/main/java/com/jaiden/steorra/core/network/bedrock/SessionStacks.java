@@ -158,8 +158,9 @@ final class SessionStacks {
             output = BedrockItems.resolve(session.currentWorld, catalogue.get(id - 1), session.blockRuntimeIds);
             if (output == null || output.count() == 0) return false;
         } else {
-            if (width == 0 || id > BedrockItems.NETWORK_RECIPES.size()) return false;
-            recipe = BedrockItems.NETWORK_RECIPES.get(id - 1);
+            var recipes = BedrockItems.networkRecipes();
+            if (width == 0 || id > recipes.size()) return false;
+            recipe = recipes.get(id - 1);
             if (!recipe.fitsGrid(width)) return false;
             output = recipe.output();
         }

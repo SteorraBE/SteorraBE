@@ -1,6 +1,6 @@
 package com.jaiden.steorra.api.event;
 
-import com.jaiden.steorra.api.plugin.CustomBlock;
+import com.jaiden.steorra.core.extension.CustomBlock;
 import com.jaiden.steorra.api.world.BlockPosition;
 import com.jaiden.steorra.api.world.World;
 

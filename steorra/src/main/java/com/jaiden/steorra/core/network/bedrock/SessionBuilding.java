@@ -33,7 +33,6 @@ import com.jaiden.steorra.core.player.SteorraPlayer;
 import com.jaiden.steorra.core.player.SurvivalSlots;
 import com.jaiden.steorra.core.world.Portals;
 
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 

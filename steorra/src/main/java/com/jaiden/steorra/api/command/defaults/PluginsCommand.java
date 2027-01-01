@@ -3,7 +3,7 @@ package com.jaiden.steorra.api.command.defaults;
 import com.jaiden.steorra.api.command.CommandNode;
 import com.jaiden.steorra.api.command.CommandContext;
 import com.jaiden.steorra.core.Server;
-import com.jaiden.steorra.api.plugin.PluginManager;
+import com.jaiden.steorra.core.extension.ExtensionManager;
 
 public class PluginsCommand extends CommandNode {
     public PluginsCommand() {
@@ -18,10 +18,10 @@ public class PluginsCommand extends CommandNode {
     @Override
     public void execute(CommandContext context) {
         String[] args = context.getArgs();
-        PluginManager pluginManager = Server.getInstance().getPluginManager();
+        ExtensionManager extensionManager = Server.getInstance().getExtensionManager();
 
         if (args.length == 0) {
-            var plugins = pluginManager.getPlugins();
+            var plugins = extensionManager.getPlugins();
             context.getSender().sendMessage("§eLoaded Plugins (" + plugins.size() + "):");
             if (plugins.isEmpty()) {
                 context.getSender().sendMessage(" §7(none)");
@@ -33,14 +33,14 @@ public class PluginsCommand extends CommandNode {
 
         if (args.length == 1 && args[0].equalsIgnoreCase("reload")) {
             context.getSender().sendMessage("§eReloading all plugins...");
-            pluginManager.reloadPlugins();
+            extensionManager.reloadPlugins();
             context.getSender().sendMessage("§aAll plugins reloaded successfully!");
             return;
         }
 
         if (args.length == 2 && args[0].equalsIgnoreCase("info")) {
             String query = args[1];
-            var match = pluginManager.getPlugins().stream()
+            var match = extensionManager.getPlugins().stream()
                     .filter(p -> p.getMeta().getName().equalsIgnoreCase(query))
                     .findFirst();
 

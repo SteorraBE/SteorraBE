@@ -1,7 +1,7 @@
 package com.jaiden.steorra.core;
 
-import com.jaiden.steorra.api.plugin.PluginApi;
-import com.jaiden.steorra.core.admin.ServerLog;
+import com.jaiden.steorra.core.extension.ExtensionApi;
+import com.jaiden.steorra.core.logging.ServerLog;
 import com.jaiden.steorra.core.network.bedrock.BedrockProtocol;
 
 import java.time.LocalTime;
@@ -44,7 +44,7 @@ final class ServerConsole {
                 + tint("1;96", "BE") + "  " + tint(SKY, Server.VERSION));
         log.display(tint(GOLD, "    \\      /") + "    Bedrock " + BedrockProtocol.MINECRAFT_VERSION
                 + tint(MUTED, "  /  ") + "Protocol " + BedrockProtocol.PROTOCOL_VERSION);
-        log.display(tint(GOLD, "    /__  __\\") + "    Plugin API " + PluginApi.VERSION
+        log.display(tint(GOLD, "    /__  __\\") + "    Extension API " + ExtensionApi.VERSION
                 + tint(MUTED, "  /  ") + "Java " + Runtime.version().feature());
         log.display(tint(GOLD, "       \\/"));
         log.display("");

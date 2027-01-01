@@ -1,9 +1,8 @@
 package com.jaiden.steorra.core.network.bedrock;
 
-import com.jaiden.steorra.api.plugin.PluginServer;
-import com.jaiden.steorra.api.plugin.NameTagProvider;
+import com.jaiden.steorra.core.extension.NameTagProvider;
 import com.jaiden.steorra.core.gameplay.SplashPotion;
-import com.jaiden.steorra.api.plugin.Sidebar;
+import com.jaiden.steorra.core.extension.Sidebar;
 import com.jaiden.steorra.api.world.ChunkPos;
 import com.jaiden.steorra.api.world.World;
 import com.jaiden.steorra.api.event.EventBus;
@@ -48,7 +47,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.function.BooleanSupplier;
 import java.nio.file.Path;
 
-public final class BedrockPlayerTracker implements BuildingStorage.SpawnerHandler, PluginServer.PlayerActions {
+public final class BedrockPlayerTracker implements BuildingStorage.SpawnerHandler {
     private static final int MAX_ACTIVE_PROJECTILES = 256;
     private final ConcurrentMap<BedrockSession, Snapshot> players = new ConcurrentHashMap<>();
     private final ConcurrentMap<UUID, BedrockSession> sessions = new ConcurrentHashMap<>();
@@ -452,26 +451,26 @@ public final class BedrockPlayerTracker implements BuildingStorage.SpawnerHandle
         return result;
     }
 
-    @Override public CompletableFuture<Boolean> logout(SteorraPlayer player, java.util.function.BooleanSupplier guard) {
+    public CompletableFuture<Boolean> logout(SteorraPlayer player, java.util.function.BooleanSupplier guard) {
         var result = new CompletableFuture<Boolean>();
         findSession(player.uniqueId()).ifPresentOrElse(
                 session -> session.logout(player, guard, result), () -> result.complete(false));
         return result;
     }
 
-    @Override public CompletableFuture<java.util.OptionalInt> show(SteorraPlayer player,
-            com.jaiden.steorra.api.plugin.PluginScreen screen) {
+    public CompletableFuture<java.util.OptionalInt> show(SteorraPlayer player,
+            com.jaiden.steorra.core.extension.PluginScreen screen) {
         var result = new CompletableFuture<java.util.OptionalInt>();
         findSession(player.uniqueId()).ifPresentOrElse(session -> session.show(player, screen, result),
                 () -> result.complete(java.util.OptionalInt.empty()));
         return result;
     }
 
-    @Override public boolean hasPermission(SteorraPlayer player, String node) {
+    public boolean hasPermission(SteorraPlayer player, String node) {
         return findSession(player.uniqueId()).map(session -> session.hasPermission(player, node)).orElse(false);
     }
 
-    @Override public void applyEffect(SteorraPlayer player, SplashPotion effect, int ticks) {
+    public void applyEffect(SteorraPlayer player, SplashPotion effect, int ticks) {
         findSession(player.uniqueId()).ifPresent(session -> session.applyEffect(player, effect, ticks));
     }
 
@@ -642,8 +641,8 @@ public final class BedrockPlayerTracker implements BuildingStorage.SpawnerHandle
         return mobs.spawnNaturally(anchor.spawnPoint(), players, hostile);
     }
 
-    @Override public Optional<com.jaiden.steorra.api.plugin.PluginEntity> spawn(
-            com.jaiden.steorra.api.plugin.PluginEntity.Type type, World world, float x, float y, float z) {
+    public Optional<com.jaiden.steorra.core.extension.PluginEntity> spawn(
+            com.jaiden.steorra.core.extension.PluginEntity.Type type, World world, float x, float y, float z) {
         return mobs.spawnCustom(type, world, x, y, z, this::refreshMobViews);
     }
 

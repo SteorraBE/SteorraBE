@@ -201,14 +201,18 @@ public final class CraftingRecipe {
     public static final String FURNACE_BLOCK = "minecraft:furnace";
     public enum Station { HAND, TABLE, FURNACE }
     static { loadCatalogue(); }
-    private static final Map<Integer, List<CraftingRecipe>> BY_OUTPUT = BY_NAME.values().stream()
+    private static volatile Map<Integer, List<CraftingRecipe>> byOutput = indexOutputs();
+
+    private static Map<Integer, List<CraftingRecipe>> indexOutputs() {
+        return BY_NAME.values().stream()
             .filter(recipe -> recipe.station != Station.FURNACE)
             .collect(Collectors.groupingBy(recipe -> recipe.output.materialIndex(), Collectors.toUnmodifiableList()));
+    }
     private static final Map<Integer, BuildingInventory.Stack> SMELTING = BY_NAME.values().stream()
             .filter(recipe -> recipe.station == Station.FURNACE)
             .collect(Collectors.toUnmodifiableMap(CraftingRecipe::smeltingInput, CraftingRecipe::output));
-    private static final List<CraftingRecipe> HAND_RECIPES = recipesFor(Station.HAND);
-    private static final List<CraftingRecipe> TABLE_RECIPES = recipesFor(Station.TABLE);
+    private static volatile List<CraftingRecipe> handRecipes = recipesFor(Station.HAND);
+    private static volatile List<CraftingRecipe> tableRecipes = recipesFor(Station.TABLE);
     private static final List<CraftingRecipe> FURNACE_RECIPES = recipesFor(Station.FURNACE);
     private final String name;
     private final String title;
@@ -235,16 +239,45 @@ public final class CraftingRecipe {
         if (BY_NAME.putIfAbsent(name, this) != null) throw new IllegalArgumentException("Duplicate recipe " + name);
     }
 
+    public static AutoCloseable register(String id, String result, int count, List<String> inputs) {
+        if (count < 1 || count > 64 || inputs.isEmpty() || inputs.size() > 9)
+            throw new IllegalArgumentException("Invalid recipe size");
+        var costs = new LinkedHashMap<String, Integer>();
+        for (String input : inputs) costs.merge(input.replaceFirst("^minecraft:", ""), 1, Integer::sum);
+        var ingredients = costs.entrySet().stream().map(e -> ingredient(e.getKey(), e.getValue(), e.getKey()))
+                .toArray(Ingredient[]::new);
+        CraftingRecipe recipe;
+        synchronized (BY_NAME) {
+            recipe = new CraftingRecipe(id, id, result.replaceFirst("^minecraft:", ""), count,
+                    inputs.size() <= 4 ? Station.HAND : Station.TABLE, List.of(), ingredients);
+            refreshRecipes();
+        }
+        return () -> {
+            synchronized (BY_NAME) {
+                if (BY_NAME.remove(id, recipe)) refreshRecipes();
+            }
+        };
+    }
+
+    private static void refreshRecipes() {
+        byOutput = indexOutputs();
+        handRecipes = recipesFor(Station.HAND);
+        tableRecipes = recipesFor(Station.TABLE);
+    }
+
     public String name() { return name; }
-    public static CraftingRecipe[] values() { return BY_NAME.values().toArray(CraftingRecipe[]::new); }
+    public static CraftingRecipe[] values() {
+        synchronized (BY_NAME) { return BY_NAME.values().toArray(CraftingRecipe[]::new); }
+    }
     public static CraftingRecipe valueOf(String name) {
-        var recipe = BY_NAME.get(name);
+        CraftingRecipe recipe;
+        synchronized (BY_NAME) { recipe = BY_NAME.get(name); }
         if (recipe == null) throw new IllegalArgumentException("Unknown recipe " + name);
         return recipe;
     }
 
     public static List<CraftingRecipe> forOutput(int material) {
-        return BY_OUTPUT.getOrDefault(material, List.of());
+        return byOutput.getOrDefault(material, List.of());
     }
 
     public boolean fitsGrid(int width) {
@@ -311,8 +344,8 @@ public final class CraftingRecipe {
 
     public static List<CraftingRecipe> recipes(Station station) {
         return switch (station) {
-            case HAND -> HAND_RECIPES;
-            case TABLE -> TABLE_RECIPES;
+            case HAND -> handRecipes;
+            case TABLE -> tableRecipes;
             case FURNACE -> FURNACE_RECIPES;
         };
     }

@@ -1,6 +1,6 @@
 package com.jaiden.steorra.core.network.bedrock;
 
-import com.jaiden.steorra.api.plugin.NameTagProvider;
+import com.jaiden.steorra.core.extension.NameTagProvider;
 import com.jaiden.steorra.core.network.bedrock.packet.PlayerNameTagPacket;
 import java.util.UUID;
 import com.jaiden.steorra.api.world.World;

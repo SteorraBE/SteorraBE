@@ -12,22 +12,22 @@ class TickPacingTest {
     void windowsWaitRechecksDeadlineAfterShortSleep() {
         var clock = new AtomicLong();
         var sleeps = new ArrayList<Long>();
-        Server.waitForTick(50_000_000L, clock::get, remaining -> {
-            long millis = Server.windowsSleepMillis(remaining);
+        TickEngine.waitForTick(50_000_000L, clock::get, remaining -> {
+            long millis = TickEngine.windowsSleepMillis(remaining);
             assertTrue(millis > 0);
             sleeps.add(millis);
             clock.addAndGet(millis * 1_000_000L);
         });
         assertEquals(List.of(49L, 1L), sleeps);
         assertEquals(50_000_000L, clock.get());
-        assertEquals(1L, Server.windowsSleepMillis(1));
+        assertEquals(1L, TickEngine.windowsSleepMillis(1));
     }
 
     @Test
     void lateWakeupDoesNotAddAnExtraSleep() {
         var clock = new AtomicLong();
-        Server.waitForTick(50_000_000L, clock::get, remaining -> clock.addAndGet(51_000_000L));
-        Server.waitForTick(50_000_000L, clock::get, remaining -> fail());
+        TickEngine.waitForTick(50_000_000L, clock::get, remaining -> clock.addAndGet(51_000_000L));
+        TickEngine.waitForTick(50_000_000L, clock::get, remaining -> fail());
         assertEquals(51_000_000L, clock.get());
     }
 }

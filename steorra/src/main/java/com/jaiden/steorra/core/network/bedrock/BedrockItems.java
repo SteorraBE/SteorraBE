@@ -24,14 +24,30 @@ final class BedrockItems {
 
     private BedrockItems() {}
 
-    static final List<CraftingRecipe> NETWORK_RECIPES = CraftingRecipe.recipes(CraftingRecipe.Station.TABLE)
-            .stream().sorted(java.util.Comparator.comparing(CraftingRecipe::shapeless)).toList();
+    private static volatile List<CraftingRecipe> source;
+    private static volatile List<CraftingRecipe> ordered;
+
+    static List<CraftingRecipe> networkRecipes() {
+        var current = CraftingRecipe.recipes(CraftingRecipe.Station.TABLE);
+        if (source != current) refresh();
+        return ordered;
+    }
+
+    private static synchronized void refresh() {
+        var current = CraftingRecipe.recipes(CraftingRecipe.Station.TABLE);
+        if (source == current) return;
+        RECIPES.clear();
+        ordered = current.stream().sorted(java.util.Comparator.comparing(CraftingRecipe::shapeless)).toList();
+        source = current;
+    }
 
     static synchronized List<byte[]> craftingBatches(World world, BedrockBlockRuntimeRegistry runtimeIds) {
+        var catalog = networkRecipes();
         var batches = RECIPES.computeIfAbsent(runtimeIds, ignored -> new WeakHashMap<>());
         return batches.computeIfAbsent(world.blockStates(), ignored -> {
-            var recipes = NETWORK_RECIPES.stream().map(recipe ->
-                    new BedrockInventory.Recipe("steorra:" + recipe.name().toLowerCase(Locale.ROOT),
+            var recipes = catalog.stream().map(recipe ->
+                    new BedrockInventory.Recipe(recipe.name().contains(":") ? recipe.name()
+                            : "steorra:" + recipe.name().toLowerCase(Locale.ROOT),
                             recipe.shapeless() ? 0 : recipe.pattern().getFirst().length(),
                             recipe.pattern().size(), recipe.descriptors(),
                             BedrockBuilding.stack(world, recipe.output(), runtimeIds))).toList();

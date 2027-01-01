@@ -2,7 +2,7 @@ package com.jaiden.steorra.core.network.bedrock;
 
 import com.jaiden.steorra.api.event.InventoryTransactionEvent;
 import com.jaiden.steorra.api.event.PlayerScreenSelectEvent;
-import com.jaiden.steorra.api.plugin.PluginScreen;
+import com.jaiden.steorra.core.extension.PluginScreen;
 import com.jaiden.steorra.api.nbt.CompoundTag;
 import com.jaiden.steorra.api.nbt.StringTag;
 import com.jaiden.steorra.core.gameplay.BuildingStorage.SignText;

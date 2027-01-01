@@ -43,10 +43,8 @@ public final class NumberBuild implements Runnable {
         public static void main(String[] args) throws IOException {
             Path target = Path.of(args[0]);
             String version = args[1];
-            for (String suffix : new String[]{".jar", "-plugin-api.jar"}) {
-                Path jar = target.resolve("steorra-" + version + suffix);
-                if (!Files.isRegularFile(jar)) throw new IOException("Missing artifact " + jar);
-            }
+            Path jar = target.resolve("steorra-" + version + ".jar");
+            if (!Files.isRegularFile(jar)) throw new IOException("Missing artifact " + jar);
             Path tmp = target.resolve("steorra-version.tmp");
             Files.writeString(tmp, version);
             Files.move(tmp, target.resolve("steorra-version.txt"),

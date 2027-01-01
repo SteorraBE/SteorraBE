@@ -13,7 +13,7 @@ from zipfile import ZipFile, ZIP_DEFLATED
 ROOT = Path(__file__).resolve().parents[1]
 SERVER = ROOT / "steorra"
 POM = SERVER / "pom.xml"
-STARTER = ROOT / "plugin-starter/pom.xml"
+STARTER = ROOT / "extension-starter/pom.xml"
 CONFIG = ROOT / "version.properties"
 JAVA = SERVER / "src/main/java/com/jaiden/steorra"
 NETWORK_PIN = ROOT / ".github/network.sha"
@@ -92,9 +92,11 @@ def sync(version, api, metadata=None):
     replace(STARTER, r"(?s)(<id>workspace</id>.*?<steorra[.]version>)[^<]+(</steorra[.]version>)", version)
     if re.fullmatch(BASE, version):
         replace(STARTER, r"(?m)(^        <steorra[.]version>)[^<]+(</steorra[.]version>)", version)
-    replace(POM, r"(<Steorra-Plugin-API>)[^<]+(</Steorra-Plugin-API>)", api)
-    replace(JAVA / "api/plugin/PluginApi.java", r'(String VERSION = ")[^"]+(")', api)
-    replace(ROOT / "plugin-starter/src/main/resources/plugin.yml", r"(api-version: ')[^']+(')", api)
+    contracts = ROOT / "steorra-extension-api/pom.xml"
+    replace(contracts, ARTIFACT.replace(">steorra<", ">steorra-extension-api<"), version)
+    replace(contracts, r"(<Steorra-Extension-API>)[^<]+(</Steorra-Extension-API>)", api)
+    replace(JAVA / "core/extension/ExtensionApi.java", r'(String VERSION = ")[^"]+(")', api)
+    replace(ROOT / "extension-starter/src/main/resources/steorra.yml", r"(api-version: ')[^']+(')", api)
 
 
 def package(version):
@@ -118,10 +120,12 @@ def package(version):
         if attrs["Implementation-Version"] != version:
             raise ValueError("Server manifest version mismatch")
     api = config()[1]
-    with ZipFile(target / f"{name}-plugin-api.jar") as archive:
-        if f"Steorra-Plugin-API: {api}\n" not in archive.read("META-INF/MANIFEST.MF").decode().replace("\r\n", "\n"):
+    contracts = ROOT / f"steorra-extension-api/target/steorra-extension-api-{project_version()}.jar"
+    with ZipFile(contracts) as archive:
+        if f"Steorra-Extension-API: {api}\n" not in archive.read("META-INF/MANIFEST.MF").decode().replace("\r\n", "\n"):
             raise ValueError("Plugin API version mismatch")
-    for suffix in ("", "-plugin-api", "-sources", "-javadoc"):
+    (output / f"steorra-extension-api-{version}.jar").write_bytes(contracts.read_bytes())
+    for suffix in ("", "-sources", "-javadoc"):
         file = target / f"{name}{suffix}.jar"
         if file.exists():
             (output / file.name).write_bytes(file.read_bytes())

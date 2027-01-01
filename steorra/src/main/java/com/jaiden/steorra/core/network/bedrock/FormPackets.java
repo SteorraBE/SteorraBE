@@ -19,7 +19,7 @@ final class FormPackets {
                 "content", List.of(Map.of("type", "label", "text", text)))));
     }
 
-    public static Request buttons(int id, com.jaiden.steorra.api.plugin.PluginScreen.Form form) {
+    public static Request buttons(int id, com.jaiden.steorra.core.extension.PluginScreen.Form form) {
         return new Request(id, JsonUtil.toJson(Map.of("type", "form", "title", form.title(),
                 "content", form.body(), "buttons", form.buttons().stream().map(s -> Map.of("text", s)).toList())));
     }

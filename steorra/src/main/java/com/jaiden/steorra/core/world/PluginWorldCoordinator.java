@@ -1,7 +1,7 @@
 package com.jaiden.steorra.core.world;
 
 import com.jaiden.steorra.api.event.WorldLifecycleEvent;
-import com.jaiden.steorra.api.plugin.PluginContext;
+import com.jaiden.steorra.core.extension.ExtensionScope;
 import com.jaiden.steorra.api.world.*;
 import com.jaiden.steorra.api.world.WorldService.*;
 import com.jaiden.steorra.api.world.generator.WorldGenerator;
@@ -44,7 +44,7 @@ public final class PluginWorldCoordinator implements AutoCloseable {
     }
 
     public void started() { starting = false; }
-    public WorldService bind(PluginContext context) { return new Handle(context); }
+    public WorldService bind(ExtensionScope context) { return new Handle(context); }
 
     private Optional<World> find(String name) {
         return manager.worlds().stream().filter(w -> w.name().equalsIgnoreCase(name)).findFirst();
@@ -90,12 +90,12 @@ public final class PluginWorldCoordinator implements AutoCloseable {
     }
 
     private final class Handle implements WorldService {
-        private final PluginContext context;
+        private final ExtensionScope context;
         private final String owner;
         private final Set<CustomTerrain> generators = ConcurrentHashMap.newKeySet();
         private final Set<CompletableFuture<?>> pending = ConcurrentHashMap.newKeySet();
 
-        Handle(PluginContext context) {
+        Handle(ExtensionScope context) {
             this.context = context;
             owner = context.dataFolder().getFileName().toString();
             context.onClose(() -> {

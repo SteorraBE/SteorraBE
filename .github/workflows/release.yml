@@ -59,7 +59,7 @@ jobs:
           cache: maven
       - name: Install pinned Network artifact
         working-directory: Network
-        run: mvn -B -ntp clean install -DskipTests
+        run: mvn -B -ntp clean install
       - name: Check release rules
         run: python3 .github/test_release.py
       - name: Prepare version
@@ -72,10 +72,10 @@ jobs:
           VERSION: ${{ steps.version.outputs.version }}
           PREVIOUS: ${{ steps.version.outputs.previous }}
         run: |
-          sh mvnw -B clean package
+          sh mvnw -B clean install
           python3 .github/check_network.py
           python3 .github/release.py --package "$VERSION"
-          python3 steorra/tools/package-plugin-kit.py --release
+          python3 steorra/tools/package-extension-kit.py --release
           python3 .github/changelog.py --previous "$PREVIOUS" > steorra/release/CHANGELOG.md
           python3 .github/release.py --checksums
           (cd steorra/release && sha256sum -c SHA256SUMS)
@@ -135,12 +135,12 @@ jobs:
           test "$(jq -r .version plan.json)" = "$VERSION"
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add steorra/pom.xml plugin-starter/pom.xml steorra/src/main/java/com/jaiden/steorra/api/plugin/PluginApi.java plugin-starter/src/main/resources/plugin.yml
+          git add steorra-extension-api/pom.xml steorra/pom.xml extension-starter/pom.xml steorra/src/main/java/com/jaiden/steorra/core/extension/ExtensionApi.java extension-starter/src/main/resources/steorra.yml
           git commit -m "chore: release v$VERSION"
           git tag -a "v$VERSION" -m "Steorra v$VERSION"
           if [[ "$CHANNEL" == stable ]]; then
             python3 .github/release.py --advance
-            git add version.properties steorra/pom.xml plugin-starter/pom.xml
+            git add version.properties steorra-extension-api/pom.xml steorra/pom.xml extension-starter/pom.xml
             git commit -m "chore: open development after v$VERSION"
             git push --atomic origin HEAD:main "refs/tags/v$VERSION"
           else
@@ -163,3 +163,7 @@ jobs:
             -DrepositoryId=steorra-github -Durl="https://maven.pkg.github.com/$OWNER/${GITHUB_REPOSITORY#*/}" \
             -DgroupId=com.jaiden.steorra -DartifactId=steorra -Dversion="$VERSION" -Dpackaging=jar \
             -Dfile="steorra/release/steorra-$VERSION.jar"
+          sh mvnw -B -N org.apache.maven.plugins:maven-deploy-plugin:3.2.0:deploy-file \
+            -DrepositoryId=steorra-github -Durl="https://maven.pkg.github.com/$OWNER/${GITHUB_REPOSITORY#*/}" \
+            -DgroupId=com.jaiden.steorra -DartifactId=steorra-extension-api -Dversion="$VERSION" -Dpackaging=jar \
+            -Dfile="steorra/release/steorra-extension-api-$VERSION.jar"

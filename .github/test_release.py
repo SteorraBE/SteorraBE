@@ -36,8 +36,8 @@ class ReleaseTest(unittest.TestCase):
             root = Path(temp)
             paths = {name: root / getattr(release, name).relative_to(release.ROOT)
                      for name in ("POM", "STARTER", "JAVA", "CONFIG")}
-            files = [release.POM, release.STARTER, release.JAVA / "api/plugin/PluginApi.java",
-                     release.ROOT / "plugin-starter/src/main/resources/plugin.yml"]
+            files = [release.ROOT / "steorra-extension-api/pom.xml", release.POM, release.STARTER, release.JAVA / "core/extension/ExtensionApi.java",
+                     release.ROOT / "extension-starter/src/main/resources/steorra.yml"]
             for path in files:
                 copy = root / path.relative_to(release.ROOT)
                 copy.parent.mkdir(parents=True, exist_ok=True)

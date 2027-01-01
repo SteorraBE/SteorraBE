@@ -1,4 +1,4 @@
-"""Run from a JDK 21 shell with the server and MultiWorld JARs as arguments."""
+"""Run from a JDK 21 shell with the server and API 2.0 MultiWorld JARs as arguments."""
 import argparse
 import hashlib
 import os
@@ -37,7 +37,7 @@ with tempfile.TemporaryDirectory(prefix="steorra-load-") as directory:
         config, n = re.subn(rf"(?m)^([ ]*{setting}:).*$",rf"\g<1> {value}",config)
         if n != 1:
             raise ValueError("Check configuration for "+setting)
-    config, n = re.subn(r"(?m)^nethernet:\r?\n  enabled: .*","nethernet:\n  enabled: false",config)
+    config, n = re.subn(r"(?m)^nethernet:\r?\n(?:  #.*\r?\n)*  enabled: .*","nethernet:\n  enabled: false",config)
     if not n:
         raise ValueError("Could not disable NetherNet")
     config=config.replace("additional-worlds: []","additional-worlds:\n    - name: arena\n      seed: 42\n      generator: flat")
